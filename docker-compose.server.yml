@@ -1,11 +1,16 @@
-# ใช้ลองบน server เปิดพอร์ตเฉพาะ 127.0.0.1 เข้าได้ผ่าน SSH tunnel เท่านั้น
+# เว็บทดสอบบน server เปิดพอร์ตเฉพาะ 127.0.0.1 คนนอกเข้าผ่าน Cloudflare Tunnel เท่านั้น
 # docker compose -f docker-compose.server.yml up -d --build
 name: comcamp38-test
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
 
 services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: app_db
       POSTGRES_USER: app_user
@@ -20,15 +25,21 @@ services:
 
   backend:
     build: .
+    init: true
     restart: unless-stopped
+    logging: *logging
     depends_on:
       postgres:
         condition: service_healthy
+    # ไม่มี ENABLE_TEST_LOGIN จึงเข้าได้ทาง Google อย่างเดียว
     environment:
+      NODE_ENV: production
       PORT: 3001
-      FRONTEND_URL: http://localhost:3000
-      BETTER_AUTH_URL: http://localhost:3001
+      FRONTEND_URL: ${FRONTEND_URL:?}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
       DATABASE_URL: postgresql://app_user:${POSTGRES_PASSWORD}@postgres:5432/app_db
     ports:
       - "127.0.0.1:3001:3001"

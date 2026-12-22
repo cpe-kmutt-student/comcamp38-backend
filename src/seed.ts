@@ -1,15 +1,10 @@
-// สร้างผู้ใช้จำลองและคำถามตัวอย่างสำหรับทดสอบ รันด้วย: npm run seed:test-users
+// ใส่คำถามตัวอย่าง และสร้างผู้ใช้จำลองถ้าเปิด test login รันด้วย: npm run seed
 import 'dotenv/config';
 import { QuestionSection, UserRole } from '@prisma/client';
 import { auth } from './auth/auth';
 import { prisma } from './prisma/prisma.client';
 
-async function main() {
-  const password = process.env.TEST_USER_PASSWORD;
-  if (process.env.NODE_ENV === 'production' || !password) {
-    throw new Error('ใช้ได้เฉพาะตอน dev และต้องตั้ง TEST_USER_PASSWORD ใน .env');
-  }
-
+async function seedTestUsers(password: string) {
   for (const role of Object.values(UserRole)) {
     const email = `${role}@test.local`;
     const existing = await prisma.user.findUnique({ where: { email } });
@@ -20,6 +15,13 @@ async function main() {
     }
     await prisma.user.update({ where: { email }, data: { role } });
     console.log(email);
+  }
+}
+
+async function main() {
+  const { ENABLE_TEST_LOGIN, TEST_USER_PASSWORD } = process.env;
+  if (ENABLE_TEST_LOGIN === 'true' && TEST_USER_PASSWORD) {
+    await seedTestUsers(TEST_USER_PASSWORD);
   }
 
   if ((await prisma.question.count()) === 0) {

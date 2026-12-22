@@ -8,8 +8,17 @@ export const auth = betterAuth({
     database: prismaAdapter(prisma, {
         provider: 'postgresql',
     }),
+    // ใช้กับผู้ใช้จำลองและ e2e เท่านั้น ถ้าไม่ตั้งค่าจะปิดไว้ เข้าได้ทาง Google อย่างเดียว
     emailAndPassword: {
-        enabled: true,
+        enabled: process.env.ENABLE_TEST_LOGIN === 'true',
+    },
+    rateLimit: {
+        // ค่าเริ่มต้น 3 ครั้งต่อ 10 วินาทีน้อยไป ทั้งโรงเรียนอาจใช้ IP เดียวกัน
+        customRules: { '/sign-in/social': { window: 10, max: 30 } },
+    },
+    advanced: {
+        // server เข้าได้ทาง Cloudflare Tunnel อย่างเดียว header นี้จึงปลอมจากข้างนอกไม่ได้
+        ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
     },
     socialProviders:
         GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
