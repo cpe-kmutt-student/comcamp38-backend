@@ -1,0 +1,37 @@
+# ใช้ลองบน server เปิดพอร์ตเฉพาะ 127.0.0.1 เข้าได้ผ่าน SSH tunnel เท่านั้น
+# docker compose -f docker-compose.server.yml up -d --build
+name: comcamp38-test
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: app_db
+      POSTGRES_USER: app_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_user -d app_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 3001
+      FRONTEND_URL: http://localhost:3000
+      BETTER_AUTH_URL: http://localhost:3001
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      DATABASE_URL: postgresql://app_user:${POSTGRES_PASSWORD}@postgres:5432/app_db
+    ports:
+      - "127.0.0.1:3001:3001"
+
+volumes:
+  postgres_data:

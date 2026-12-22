@@ -2,12 +2,34 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { prisma } from '../prisma/prisma.client';
 
+const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
+
 export const auth = betterAuth({
     database: prismaAdapter(prisma, {
-        provider: 'mysql',
+        provider: 'postgresql',
     }),
     emailAndPassword: {
         enabled: true,
+    },
+    socialProviders:
+        GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
+            ? {
+                  google: {
+                      clientId: GOOGLE_CLIENT_ID,
+                      clientSecret: GOOGLE_CLIENT_SECRET,
+                  },
+              }
+            : {},
+    user: {
+        additionalFields: {
+            // input: false = ผู้ใช้ตั้ง role ให้ตัวเองตอนสมัครไม่ได้
+            role: {
+                type: ['user', 'admin', 'staff', 'academic', 'regis'],
+                required: false,
+                defaultValue: 'user',
+                input: false,
+            },
+        },
     },
     trustedOrigins: [process.env.FRONTEND_URL ?? 'http://localhost:3000'],
     secret: process.env.BETTER_AUTH_SECRET,

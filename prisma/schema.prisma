@@ -1,78 +1,241 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
   output   = "../node_modules/.prisma/client"
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id            String    @id
-  name          String    @db.Text
-  email         String
-  emailVerified Boolean   @default(false)
-  image         String?   @db.Text
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  accounts      Account[]
+// ---------------------------------------------------------------------------
+// Auth (Better Auth) - ชื่อ field ต้องตรงกับที่ Better Auth ใช้ ห้ามเปลี่ยนเอง
+// ---------------------------------------------------------------------------
 
-  @@unique([email])
+enum UserRole {
+  user // ผู้สมัคร
+  admin
+  staff
+  academic // ฝ่ายวิชาการ
+  regis // ฝ่ายทะเบียน
+}
+
+model User {
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  role          UserRole @default(user)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions            Session[]
+  accounts            Account[]
+  application         Application?
+  updatedApplications Application[] @relation("ApplicationUpdatedBy")
+  gradedAnswers       AnswerScore[]
+
   @@map("user")
 }
 
 model Session {
   id        String   @id
   expiresAt DateTime
-  token     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?  @db.Text
-  userAgent String?  @db.Text
+  token     String   @unique
+  ipAddress String?
+  userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  @@unique([token])
-  @@index([userId(length: 191)])
+  @@index([userId])
   @@map("session")
 }
 
 model Account {
   id                    String    @id
-  accountId             String    @db.Text
-  providerId            String    @db.Text
+  accountId             String
+  providerId            String
   userId                String
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken           String?   @db.Text
-  refreshToken          String?   @db.Text
-  idToken               String?   @db.Text
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
   accessTokenExpiresAt  DateTime?
   refreshTokenExpiresAt DateTime?
-  scope                 String?   @db.Text
-  password              String?   @db.Text
+  scope                 String?
+  password              String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  @@index([userId(length: 191)])
+  @@index([userId])
   @@map("account")
 }
 
 model Verification {
   id         String   @id
-  identifier String   @db.Text
-  value      String   @db.Text
+  identifier String
+  value      String
   expiresAt  DateTime
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  @@index([identifier(length: 191)])
+  @@index([identifier])
   @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// ใบสมัคร (ร่าง) - รอรายการข้อมูลจากฝ่ายทะเบียน
+// ---------------------------------------------------------------------------
+
+enum ApplicationStatus {
+  draft // กรอกอยู่ ยังไม่กดส่ง
+  submitted // กดส่งแล้ว
+}
+
+enum ApplicationResult {
+  pending
+  passed
+  reserved
+  failed
+}
+
+model Application {
+  id          String            @id @default(uuid())
+  userId      String            @unique
+  user        User              @relation(fields: [userId], references: [id])
+  status      ApplicationStatus @default(draft)
+  submittedAt DateTime? // เวลาที่กดส่งจริง อย่าเดาจาก updatedAt
+  result      ApplicationResult @default(pending)
+
+  // staff คนล่าสุดที่แก้ข้อมูล, null = ยังไม่มี staff แก้
+  updatedById String?
+  updatedBy   User?   @relation("ApplicationUpdatedBy", fields: [updatedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  info    ApplicantInfo?
+  files   ApplicationFile[]
+  answers Answer[]
+
+  @@index([status])
+  @@map("application")
+}
+
+// ทุก field เป็น optional เพราะน้องบันทึกร่างทีละส่วนได้ ให้เช็กว่าครบตอนกดส่ง
+model ApplicantInfo {
+  applicationId String      @id
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  prefixTh    String?
+  firstNameTh String?
+  lastNameTh  String?
+  firstNameEn String? // ใช้ขอ WiFi ของ KMUTT
+  lastNameEn  String?
+  nickname    String?
+  nationalId  String? // ข้อมูลอ่อนไหว: ห้ามส่งออก API ทั่วไป ใช้ขอ WiFi ของ KMUTT
+  birthDate   DateTime? @db.Date
+  phone       String?
+
+  school    String?
+  grade     String?
+  studyPlan String?
+  gpax      Decimal? @db.Decimal(3, 2)
+
+  guardianName     String?
+  guardianRelation String?
+  guardianPhone    String?
+
+  chronicDisease String?
+  drugAllergy    String?
+  foodAllergy    String?
+  shirtSize      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("applicant_info")
+}
+
+enum FileType {
+  photo
+  national_id
+  parent_permission
+  transcript
+}
+
+// เก็บแค่ที่อยู่ไฟล์ ตัวไฟล์อยู่ใน object storage
+model ApplicationFile {
+  id            String      @id @default(uuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  type          FileType
+  storageKey    String      @unique
+  originalName  String
+  mimeType      String
+  sizeBytes     Int
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([applicationId])
+  @@map("application_file")
+}
+
+// ---------------------------------------------------------------------------
+// ข้อสอบคัดเข้าค่าย (ร่าง) - รอรูปแบบข้อสอบจากฝ่ายวิชาการ
+// ---------------------------------------------------------------------------
+
+enum QuestionSection {
+  academic
+  regis
+}
+
+model Question {
+  id        String          @id @default(uuid())
+  section   QuestionSection
+  order     Int
+  prompt    String
+  maxScore  Int
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  answers Answer[]
+
+  @@unique([section, order])
+  @@map("question")
+}
+
+model Answer {
+  id            String      @id @default(uuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  questionId    String
+  question      Question    @relation(fields: [questionId], references: [id])
+  content       String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  scores AnswerScore[]
+
+  @@unique([applicationId, questionId])
+  @@map("answer")
+}
+
+// หนึ่งคำตอบมีคนตรวจได้หลายคน คนละหนึ่งคะแนน
+model AnswerScore {
+  id        String   @id @default(uuid())
+  answerId  String
+  answer    Answer   @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  graderId  String
+  grader    User     @relation(fields: [graderId], references: [id])
+  score     Float
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([answerId, graderId])
+  @@map("answer_score")
 }
