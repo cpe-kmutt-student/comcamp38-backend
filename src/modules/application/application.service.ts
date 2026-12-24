@@ -2,12 +2,19 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
 } from '@nestjs/common';
+import { Mailer } from '@nestjs/mail';
 import type { ApplicantInfo, Prisma } from '@prisma/client';
+import { isMailEnabled } from '../../mail.config';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  ApplicationReceivedMail,
+  type ApplicationReceived,
+} from './application-received.mail';
 import type { SaveAnswersDto, UpdateInfoDto } from './application.dto';
 
-const requiredInfo = [
+export const requiredInfo = [
   'prefixTh',
   'firstNameTh',
   'lastNameTh',
@@ -29,7 +36,12 @@ const requiredInfo = [
 
 @Injectable()
 export class ApplicationService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(ApplicationService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailer: Mailer,
+  ) {}
 
   async get(userId: string) {
     const application = await this.prisma.client.application.findUnique({
@@ -65,13 +77,7 @@ export class ApplicationService {
   }
 
   async updateInfo(userId: string, dto: UpdateInfoDto) {
-    const { birthDate, ...rest } = dto;
-    const data = {
-      ...rest,
-      ...(birthDate !== undefined && {
-        birthDate: birthDate && new Date(birthDate),
-      }),
-    } as Prisma.ApplicantInfoUncheckedUpdateInput;
+    const data = toInfoData(dto);
 
     await this.withDraft(userId, async (tx, applicationId) => {
       await tx.applicantInfo.upsert({
@@ -110,6 +116,8 @@ export class ApplicationService {
 
   // ยังไม่เช็กเอกสาร เพราะยังไม่มี API อัปโหลดไฟล์
   async submit(userId: string) {
+    const submittedAt = new Date();
+    let nickname = '';
     await this.withDraft(userId, async (tx, applicationId) => {
       const [info, answers, questions] = await Promise.all([
         tx.applicantInfo.findUnique({ where: { applicationId } }),
@@ -135,10 +143,32 @@ export class ApplicationService {
 
       await tx.application.update({
         where: { id: applicationId },
-        data: { status: 'submitted', submittedAt: new Date() },
+        data: { status: 'submitted', submittedAt },
       });
+      nickname = info?.nickname ?? '';
     });
+
+    // ส่งหลังบันทึกเสร็จและไม่รอผล เมลมีปัญหาใบสมัครก็ยังสำเร็จ
+    void this.sendReceivedMail(userId, { nickname, submittedAt });
     return this.get(userId);
+  }
+
+  private async sendReceivedMail(userId: string, data: ApplicationReceived) {
+    if (!isMailEnabled()) return;
+    try {
+      const { email } = await this.prisma.client.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { email: true },
+      });
+      await this.mailer.send(ApplicationReceivedMail, {
+        to: { address: email },
+        data,
+      });
+    } catch (error) {
+      this.logger.error(
+        `ส่งเมลยืนยันใบสมัครไม่สำเร็จ userId=${userId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   // ล็อกใบสมัครไว้ทั้ง transaction กันการแก้ข้อมูลชนกับการกดส่ง
@@ -163,8 +193,17 @@ export class ApplicationService {
   }
 }
 
+export function toInfoData({ birthDate, ...rest }: UpdateInfoDto) {
+  return {
+    ...rest,
+    ...(birthDate !== undefined && {
+      birthDate: birthDate && new Date(birthDate),
+    }),
+  } as Prisma.ApplicantInfoUncheckedUpdateInput;
+}
+
 // เลขบัตรส่งกลับแค่ 4 ตัวท้าย
-function toInfoResponse(info: ApplicantInfo) {
+export function toInfoResponse(info: ApplicantInfo) {
   const {
     applicationId: _applicationId,
     createdAt: _createdAt,

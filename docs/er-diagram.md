@@ -8,6 +8,7 @@ erDiagram
     User ||--o{ Account : userId
     User ||--o| Application : userId
     User |o--o{ Application : updatedById
+    User |o--o{ Application : reviewedById
     Application ||--o| ApplicantInfo : applicationId
     Application ||--o{ ApplicationFile : applicationId
     Application ||--o{ Answer : applicationId
@@ -65,6 +66,10 @@ erDiagram
         DateTime submittedAt
         ApplicationResult result
         String updatedById FK
+        ReviewStatus reviewStatus
+        String reviewNote
+        DateTime reviewedAt
+        String reviewedById FK
         DateTime createdAt
         DateTime updatedAt
     }
@@ -136,6 +141,7 @@ erDiagram
 
 - ใบสมัครมี `status` แยก `draft` กับ `submitted` และเก็บเวลากดส่งใน `submittedAt` เพราะปีก่อนแยกไม่ออกว่าน้องกดส่งหรือยัง
 - `Application.updatedById` บอกว่า staff คนไหนแก้ล่าสุด
+- `reviewStatus` คือผลตรวจข้อมูลของฝ่ายทะเบียน แยกจาก `result` ซึ่งเป็นผลคัดเลือก
 - `ApplicantInfo` มีชื่ออังกฤษและเลขบัตรประชาชน ใช้ขอ WiFi ของ KMUTT
 - ช่องใน `ApplicantInfo` เว้นว่างได้ เพราะน้องบันทึกร่างได้ Backend ต้องเช็กว่าครบตอนกดส่ง
 

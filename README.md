@@ -20,6 +20,12 @@ API อยู่ที่ http://localhost:3001/api เช็กได้ที�
 
 `npm run seed` ใส่คำถามตัวอย่างและสร้างผู้ใช้จำลอง `<role>@test.local` รหัสผ่านอยู่ใน `TEST_USER_PASSWORD` ถ้าจะลอง login ด้วย Google ให้ขอ Client ID กับ Secret จากทีมเทคนิคมาใส่ใน `.env`
 
+## อีเมล
+
+ถ้าไม่ใส่ `SMTP_URL` เครื่อง dev จะเขียนอีเมลเป็นไฟล์ `.eml` ใน `var/mail` แทนการส่งจริง ส่วนบน server จะไม่ส่งเลย ถ้าจะส่งจริงให้ใส่ทั้ง `SMTP_URL` และ `MAIL_FROM`
+
+ถ้าส่งไม่สำเร็จ ระบบลองซ้ำไม่กี่ครั้งแล้วบันทึก `userId` ลง log ยังไม่มีคิวส่งย้อนหลัง
+
 ## เทส
 
 ```bash
@@ -33,6 +39,7 @@ e2e ใช้ database ใน `.env` และลบข้อมูลที่�
 ## เอกสาร
 
 - [docs/application-api.md](docs/application-api.md) API ใบสมัคร
+- [docs/staff-api.md](docs/staff-api.md) API ฝั่ง staff
 - [docs/er-diagram.md](docs/er-diagram.md) โครงสร้าง database
 
 ## เว็บทดสอบบน server

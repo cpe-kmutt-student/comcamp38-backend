@@ -1,3 +1,6 @@
+# เมลที่เขียนลงไฟล์ตอน dev
+/var
+
 # compiled output
 /dist
 /node_modules

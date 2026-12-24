@@ -30,11 +30,12 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  sessions            Session[]
-  accounts            Account[]
-  application         Application?
-  updatedApplications Application[] @relation("ApplicationUpdatedBy")
-  gradedAnswers       AnswerScore[]
+  sessions             Session[]
+  accounts             Account[]
+  application          Application?
+  updatedApplications  Application[] @relation("ApplicationUpdatedBy")
+  reviewedApplications Application[] @relation("ApplicationReviewedBy")
+  gradedAnswers        AnswerScore[]
 
   @@map("user")
 }
@@ -102,6 +103,12 @@ enum ApplicationResult {
   failed
 }
 
+enum ReviewStatus {
+  pending // ยังไม่ตรวจ
+  approved // ข้อมูลถูกต้อง
+  needs_fix // มีจุดต้องแก้ ดู reviewNote
+}
+
 model Application {
   id          String            @id @default(uuid())
   userId      String            @unique
@@ -113,6 +120,13 @@ model Application {
   // staff คนล่าสุดที่แก้ข้อมูล, null = ยังไม่มี staff แก้
   updatedById String?
   updatedBy   User?   @relation("ApplicationUpdatedBy", fields: [updatedById], references: [id])
+
+  // ฝ่ายทะเบียนตรวจข้อมูล reviewNote เห็นเฉพาะ staff
+  reviewStatus ReviewStatus @default(pending)
+  reviewNote   String?
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewedBy   User?        @relation("ApplicationReviewedBy", fields: [reviewedById], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

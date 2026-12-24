@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
@@ -32,6 +33,7 @@ describe('Application (e2e)', () => {
   const run = randomUUID();
   let app: INestApplication<App>;
   let questionId: string;
+  const mail = new InMemoryMailTransport();
 
   // สมัครผู้ใช้ใหม่ แล้วคืนตัวยิง request ที่ login แล้ว
   async function newUser() {
@@ -46,6 +48,12 @@ describe('Application (e2e)', () => {
       })
       .expect(200);
     return agent;
+  }
+
+  async function until(done: () => boolean) {
+    for (let i = 0; i < 100 && !done(); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
   }
 
   async function answerAll(agent: Awaited<ReturnType<typeof newUser>>) {
@@ -64,7 +72,10 @@ describe('Application (e2e)', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(MailTransport)
+      .useValue(mail)
+      .compile();
     app = module.createNestApplication({ bodyParser: false });
     setupApp(app);
     await app.init();
@@ -211,5 +222,43 @@ describe('Application (e2e)', () => {
       .put('/api/application/answers')
       .send({ answers: [{ questionId, content: 'x' }] })
       .expect(409);
+  });
+
+  it('ส่งใบสมัครแล้วได้เมลยืนยันฉบับเดียว ไม่มีข้อมูลอ่อนไหว', async () => {
+    const agent = await newUser();
+    await agent
+      .patch('/api/application/info')
+      .send({ ...fullInfo, nickname: '<b>เทส</b>' })
+      .expect(200);
+    await answerAll(agent);
+    // เมลของเทสก่อนหน้าอาจยังส่งไม่เสร็จ จึงหาจากชื่อเล่นของคนนี้
+    const received = () =>
+      mail.mails.filter((m) => m.html?.includes('&lt;b&gt;เทส'));
+
+    await Promise.all([1, 2].map(() => agent.post('/api/application/submit')));
+    await until(() => received().length > 0);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(received()).toHaveLength(1);
+    const { to, subject, html } = received()[0];
+    expect(to[0].address).toContain(`@${run}.test`);
+    expect(subject).toContain('ComCamp 38');
+    expect(html).not.toContain(fullInfo.nationalId);
+    expect(html).not.toContain(fullInfo.phone);
+  });
+
+  it('เมลส่งไม่ออก ใบสมัครก็ยังสำเร็จ', async () => {
+    const agent = await newUser();
+    await agent.patch('/api/application/info').send(fullInfo).expect(200);
+    await answerAll(agent);
+    const send = jest
+      .spyOn(mail, 'send')
+      .mockRejectedValue(new Error('mail server down'));
+
+    const { body } = await agent.post('/api/application/submit').expect(200);
+    expect(body.status).toBe('submitted');
+    await until(() => send.mock.calls.length > 0);
+    expect(send).toHaveBeenCalled();
+    send.mockRestore();
   });
 });
