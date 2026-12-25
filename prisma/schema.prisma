@@ -36,6 +36,7 @@ model User {
   updatedApplications  Application[] @relation("ApplicationUpdatedBy")
   reviewedApplications Application[] @relation("ApplicationReviewedBy")
   gradedAnswers        AnswerScore[]
+  emailJobs            EmailJob[]
 
   @@map("user")
 }
@@ -252,4 +253,37 @@ model AnswerScore {
 
   @@unique([answerId, graderId])
   @@map("answer_score")
+}
+
+// ---------------------------------------------------------------------------
+// คิวส่งอีเมล เนื้อเมลสร้างตอนส่ง จึงไม่เก็บข้อมูลส่วนตัวซ้ำไว้ที่นี่
+// ---------------------------------------------------------------------------
+
+enum EmailType {
+  application_received
+}
+
+enum EmailStatus {
+  pending // รอส่ง หรือรอลองใหม่
+  sent
+  failed // เลิกลองแล้ว admin สั่งส่งใหม่ได้
+}
+
+model EmailJob {
+  id            String      @id @default(uuid())
+  type          EmailType
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status        EmailStatus @default(pending)
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now())
+  lastError     String?
+  sentAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([userId, type]) // คนหนึ่งได้เมลแต่ละแบบครั้งเดียว
+  @@index([status, nextAttemptAt])
+  @@index([sentAt])
+  @@map("email_job")
 }

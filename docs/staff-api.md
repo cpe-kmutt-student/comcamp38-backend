@@ -20,6 +20,8 @@
 | GET | `/grading/:section` | ฝ่ายของ section นั้น | รายการใบสมัครที่ต้องตรวจ |
 | GET | `/grading/:section/:applicationId` | ฝ่ายของ section นั้น | คำตอบและคะแนน |
 | PUT | `/answers/:id/score` | ฝ่ายของ section นั้น | ให้คะแนน |
+| GET | `/emails` | admin | ดูคิวอีเมล |
+| POST | `/emails/:id/retry` | admin | ส่งอีเมลที่ล้มเหลวใหม่ |
 | GET | `/accounts` | admin | รายชื่อ staff |
 | PUT | `/accounts/role` | admin | ตั้งหรือถอนสิทธิ์ |
 
@@ -53,6 +55,34 @@
 - ทศนิยมไม่เกิน 2 ตำแหน่ง และไม่เกินคะแนนเต็มของข้อ
 - คนตรวจหนึ่งคนให้ได้หนึ่งคะแนนต่อข้อ ส่งซ้ำคือแก้คะแนนของตัวเอง
 - คนตรวจเห็นแค่ id ใบสมัคร ไม่เห็นชื่อหรือโรงเรียน
+
+## คิวอีเมล
+
+ทั้งสอง endpoint ตอบกลับแบบเดียวกัน
+
+```json
+{
+  "enabled": true,
+  "dailyLimit": 400,
+  "sentLast24h": 120,
+  "pending": 3,
+  "failedCount": 1,
+  "failed": [
+    {
+      "id": "uuid",
+      "type": "application_received",
+      "attempts": 1,
+      "lastError": "550 5.1.1 no such user",
+      "createdAt": "2026-12-25T03:00:00.000Z",
+      "user": { "email": "name@gmail.com" }
+    }
+  ]
+}
+```
+
+- `enabled` เป็น `false` คือ server ยังไม่ได้ตั้งค่าอีเมล
+- `failed` แสดงไม่เกิน 100 รายการ เก่าสุดก่อน
+- ส่งใหม่ได้เฉพาะรายการที่ล้มเหลว ไม่งั้นได้ 409
 
 ## ตั้งสิทธิ์
 

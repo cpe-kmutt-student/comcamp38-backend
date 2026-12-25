@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { MailModule } from '@nestjs/mail';
+import { ScheduleModule } from '@nestjs/schedule';
 import { StorageModule } from '@nestjs/storage';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './modules/users/users.module';
 import { ApplicationModule } from './modules/application/application.module';
 import { FilesModule } from './modules/files/files.module';
+import { EmailModule } from './modules/email/email.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { mailOptions } from './mail.config';
 import { storageOptions } from './storage.config';
@@ -20,12 +22,14 @@ import { HealthController } from './health/health.controller';
       throttlers: [{ ttl: 60_000, limit: 300 }],
       getTracker: (req) => req.headers['cf-connecting-ip'] ?? req.ip,
     }),
+    ScheduleModule.forRoot(),
     MailModule.forRootAsync({ useFactory: mailOptions }),
     StorageModule.forRootAsync({ useFactory: storageOptions }),
     PrismaModule,
     UsersModule,
     ApplicationModule,
     FilesModule,
+    EmailModule,
     StaffModule,
   ],
   controllers: [HealthController],

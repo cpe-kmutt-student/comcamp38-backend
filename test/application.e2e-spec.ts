@@ -10,6 +10,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { setupApp } from '../src/app.setup';
+import { EmailQueueService } from '../src/modules/email/email-queue.service';
 import { prisma } from '../src/prisma/prisma.client';
 
 const fullInfo = {
@@ -53,11 +54,10 @@ describe('Application (e2e)', () => {
     return agent;
   }
 
-  async function until(done: () => boolean) {
-    for (let i = 0; i < 100 && !done(); i++) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  }
+  const sendMails = () =>
+    app
+      .get(EmailQueueService)
+      .sendDue({ user: { email: { endsWith: `@${run}.test` } } });
 
   async function answerAll(agent: Awaited<ReturnType<typeof newUser>>) {
     const { body } = await agent.get('/api/application/questions').expect(200);
@@ -235,7 +235,9 @@ describe('Application (e2e)', () => {
     const results = await Promise.all(
       [1, 2, 3].map(() => agent.post('/api/application/submit')),
     );
-    expect(results.map((r) => r.status).sort((x, y) => x - y)).toEqual([200, 409, 409]);
+    expect(results.map((r) => r.status).sort((x, y) => x - y)).toEqual([
+      200, 409, 409,
+    ]);
 
     const { body } = await agent.get('/api/application').expect(200);
     expect(body.status).toBe('submitted');
@@ -258,35 +260,16 @@ describe('Application (e2e)', () => {
       .expect(200);
     await answerAll(agent);
     await uploadAll(agent);
-    // เมลของเทสก่อนหน้าอาจยังส่งไม่เสร็จ จึงหาจากชื่อเล่นของคนนี้
-    const received = () =>
-      mail.mails.filter((m) => m.html?.includes('&lt;b&gt;เทส'));
-
     await Promise.all([1, 2].map(() => agent.post('/api/application/submit')));
-    await until(() => received().length > 0);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    expect(received()).toHaveLength(1);
-    const { to, subject, html } = received()[0];
+    await sendMails();
+    await sendMails();
+    // เทสก่อนหน้าก็เข้าคิวไว้ จึงหาจากชื่อเล่นของคนนี้
+    const received = mail.mails.filter((m) => m.html?.includes('&lt;b&gt;เทส'));
+    expect(received).toHaveLength(1);
+    const { to, subject, html } = received[0];
     expect(to[0].address).toContain(`@${run}.test`);
     expect(subject).toContain('ComCamp 38');
     expect(html).not.toContain(fullInfo.nationalId);
     expect(html).not.toContain(fullInfo.phone);
-  });
-
-  it('เมลส่งไม่ออก ใบสมัครก็ยังสำเร็จ', async () => {
-    const agent = await newUser();
-    await agent.patch('/api/application/info').send(fullInfo).expect(200);
-    await answerAll(agent);
-    await uploadAll(agent);
-    const send = jest
-      .spyOn(mail, 'send')
-      .mockRejectedValue(new Error('mail server down'));
-
-    const { body } = await agent.post('/api/application/submit').expect(200);
-    expect(body.status).toBe('submitted');
-    await until(() => send.mock.calls.length > 0);
-    expect(send).toHaveBeenCalled();
-    send.mockRestore();
   });
 });

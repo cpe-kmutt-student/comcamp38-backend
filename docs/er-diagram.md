@@ -15,6 +15,7 @@ erDiagram
     Question ||--o{ Answer : questionId
     Answer ||--o{ AnswerScore : answerId
     User ||--o{ AnswerScore : graderId
+    User ||--o{ EmailJob : userId
 
     User {
         String id PK
@@ -132,6 +133,18 @@ erDiagram
         String graderId FK
         Float score
         String comment
+        DateTime createdAt
+        DateTime updatedAt
+    }
+    EmailJob {
+        String id PK
+        EmailType type
+        String userId FK
+        EmailStatus status
+        Int attempts
+        DateTime nextAttemptAt
+        String lastError
+        DateTime sentAt
         DateTime createdAt
         DateTime updatedAt
     }

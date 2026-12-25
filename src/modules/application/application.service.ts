@@ -2,16 +2,9 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  Logger,
 } from '@nestjs/common';
-import { Mailer } from '@nestjs/mail';
 import { FileType, type ApplicantInfo, type Prisma } from '@prisma/client';
-import { isMailEnabled } from '../../mail.config';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  ApplicationReceivedMail,
-  type ApplicationReceived,
-} from './application-received.mail';
 import type { SaveAnswersDto, UpdateInfoDto } from './application.dto';
 
 export const requiredInfo = [
@@ -50,12 +43,7 @@ export const fileFields = {
 
 @Injectable()
 export class ApplicationService {
-  private readonly logger = new Logger(ApplicationService.name);
-
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly mailer: Mailer,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async get(userId: string) {
     const application = await this.prisma.client.application.findUnique({
@@ -131,8 +119,6 @@ export class ApplicationService {
   }
 
   async submit(userId: string) {
-    const submittedAt = new Date();
-    let nickname = '';
     await this.withDraft(userId, async (tx, applicationId) => {
       const [info, answers, questions, files] = await Promise.all([
         tx.applicantInfo.findUnique({ where: { applicationId } }),
@@ -165,32 +151,14 @@ export class ApplicationService {
 
       await tx.application.update({
         where: { id: applicationId },
-        data: { status: 'submitted', submittedAt },
+        data: { status: 'submitted', submittedAt: new Date() },
       });
-      nickname = info?.nickname ?? '';
+      // เข้าคิวพร้อมการส่งใบสมัคร เมลจึงไม่หายและไม่ทำให้การส่งล้ม
+      await tx.emailJob.create({
+        data: { userId, type: 'application_received' },
+      });
     });
-
-    // ส่งหลังบันทึกเสร็จและไม่รอผล เมลมีปัญหาใบสมัครก็ยังสำเร็จ
-    void this.sendReceivedMail(userId, { nickname, submittedAt });
     return this.get(userId);
-  }
-
-  private async sendReceivedMail(userId: string, data: ApplicationReceived) {
-    if (!isMailEnabled()) return;
-    try {
-      const { email } = await this.prisma.client.user.findUniqueOrThrow({
-        where: { id: userId },
-        select: { email: true },
-      });
-      await this.mailer.send(ApplicationReceivedMail, {
-        to: { address: email },
-        data,
-      });
-    } catch (error) {
-      this.logger.error(
-        `ส่งเมลยืนยันใบสมัครไม่สำเร็จ userId=${userId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
   }
 
   // ล็อกใบสมัครไว้ทั้ง transaction กันการแก้ข้อมูลชนกับการกดส่ง
