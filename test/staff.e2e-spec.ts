@@ -105,6 +105,7 @@ describe('Staff (e2e)', () => {
       ['get', '/stats', ['admin', 'staff', 'academic', 'regis']],
       ['get', '/applications', ['admin', 'regis']],
       ['get', `/applications/${id}`, ['admin', 'regis']],
+      ['get', `/applications/${id}/files/photo`, ['admin', 'regis']],
       ['patch', `/applications/${id}/info`, ['admin', 'regis']],
       ['put', `/applications/${id}/review`, ['admin', 'regis']],
       ['put', `/applications/${id}/result`, ['admin', 'regis']],

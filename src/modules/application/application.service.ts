@@ -5,7 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Mailer } from '@nestjs/mail';
-import type { ApplicantInfo, Prisma } from '@prisma/client';
+import { FileType, type ApplicantInfo, type Prisma } from '@prisma/client';
 import { isMailEnabled } from '../../mail.config';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -34,6 +34,20 @@ export const requiredInfo = [
   'shirtSize',
 ] as const satisfies readonly (keyof ApplicantInfo)[];
 
+// ร่าง: ต้องครบทุกชนิด รอรายการจริงจากฝ่ายทะเบียน
+const requiredFiles = Object.values(FileType);
+
+// ไม่ส่ง storageKey ออกไป
+export const fileFields = {
+  select: {
+    type: true,
+    originalName: true,
+    mimeType: true,
+    sizeBytes: true,
+    updatedAt: true,
+  },
+} as const;
+
 @Injectable()
 export class ApplicationService {
   private readonly logger = new Logger(ApplicationService.name);
@@ -51,6 +65,7 @@ export class ApplicationService {
         submittedAt: true,
         info: true,
         answers: { select: { questionId: true, content: true } },
+        files: fileFields,
       },
     });
 
@@ -60,6 +75,7 @@ export class ApplicationService {
       submittedAt: application?.submittedAt ?? null,
       info: application?.info ? toInfoResponse(application.info) : null,
       answers: application?.answers ?? [],
+      files: application?.files ?? [],
     };
   }
 
@@ -114,15 +130,18 @@ export class ApplicationService {
     return this.get(userId);
   }
 
-  // ยังไม่เช็กเอกสาร เพราะยังไม่มี API อัปโหลดไฟล์
   async submit(userId: string) {
     const submittedAt = new Date();
     let nickname = '';
     await this.withDraft(userId, async (tx, applicationId) => {
-      const [info, answers, questions] = await Promise.all([
+      const [info, answers, questions, files] = await Promise.all([
         tx.applicantInfo.findUnique({ where: { applicationId } }),
         tx.answer.findMany({ where: { applicationId } }),
         tx.question.findMany({ select: { id: true } }),
+        tx.applicationFile.findMany({
+          where: { applicationId },
+          select: { type: true },
+        }),
       ]);
 
       const answered = new Set(
@@ -131,8 +150,11 @@ export class ApplicationService {
       const missing = {
         info: requiredInfo.filter((field) => info?.[field] == null),
         questions: questions.map((q) => q.id).filter((id) => !answered.has(id)),
+        files: requiredFiles.filter(
+          (type) => !files.some((file) => file.type === type),
+        ),
       };
-      if (missing.info.length || missing.questions.length) {
+      if (Object.values(missing).some((list) => list.length)) {
         throw new BadRequestException({
           statusCode: 400,
           error: 'Bad Request',
@@ -172,7 +194,7 @@ export class ApplicationService {
   }
 
   // ล็อกใบสมัครไว้ทั้ง transaction กันการแก้ข้อมูลชนกับการกดส่ง
-  private async withDraft(
+  async withDraft(
     userId: string,
     run: (tx: Prisma.TransactionClient, applicationId: string) => Promise<void>,
   ) {

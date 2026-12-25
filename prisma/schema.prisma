@@ -194,7 +194,7 @@ model ApplicationFile {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  @@index([applicationId])
+  @@unique([applicationId, type]) // อัปใหม่คือแทนไฟล์เดิม
   @@map("application_file")
 }
 

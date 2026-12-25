@@ -8,6 +8,7 @@ import type { ApplicationResult, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { UpdateInfoDto } from '../application/application.dto';
 import {
+  fileFields,
   requiredInfo,
   toInfoData,
   toInfoResponse,
@@ -136,6 +137,7 @@ export class StaffApplicationsService {
         updatedAt: true,
         user: { select: { email: true, name: true } },
         info: true,
+        files: fileFields,
       },
     });
     if (!application) throw new NotFoundException('ไม่พบใบสมัคร');

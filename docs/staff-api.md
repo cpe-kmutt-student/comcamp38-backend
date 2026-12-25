@@ -13,6 +13,7 @@
 | GET | `/stats` | staff, regis, academic | จำนวนผู้สมัคร |
 | GET | `/applications` | regis | ค้นหาใบสมัคร |
 | GET | `/applications/:id` | regis | ดูใบสมัครเต็ม |
+| GET | `/applications/:id/files/:type` | regis | เปิดเอกสารแนบ |
 | PATCH | `/applications/:id/info` | regis | แก้ข้อมูลให้น้อง |
 | PUT | `/applications/:id/review` | regis | บันทึกผลตรวจข้อมูล |
 | PUT | `/applications/:id/result` | regis | ตั้งผลคัดเลือก |
@@ -31,6 +32,10 @@
 - ทุกตัวเลือกไม่บังคับ `pageSize` ไม่เกิน 100
 - `search` ค้นชื่อ นามสกุล ชื่อเล่น เบอร์ โรงเรียน และอีเมล พิมพ์หลายคำต้องเจอทุกคำ
 - ตอบ `{ total, page, pageSize, items }`
+
+## เอกสารแนบ
+
+`GET /applications/:id` มี `files` รูปแบบเดียวกับ [API ใบสมัคร](application-api.md) ส่วนตัวไฟล์เปิดที่ `/applications/:id/files/:type`
 
 ## แก้และตรวจใบสมัคร
 
@@ -61,7 +66,6 @@ UPDATE "user" SET role = 'admin' WHERE email = 'name@gmail.com';
 
 ## ยังไม่มี
 
-- ดูเอกสารแนบ
 - รวมคะแนนและจัดอันดับ รอเกณฑ์จากฝ่ายวิชาการและทะเบียน
 - export ข้อมูล
 - ประวัติการแก้ไข เก็บแค่คนล่าสุดที่แก้

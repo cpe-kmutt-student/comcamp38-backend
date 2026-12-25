@@ -2,7 +2,10 @@ import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
+import { StorageDisk } from '@nestjs/storage';
 import { Test } from '@nestjs/testing';
+import { FileType } from '@prisma/client';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
@@ -69,6 +72,20 @@ describe('Application (e2e)', () => {
       .expect(200);
   }
 
+  async function uploadAll(agent: Awaited<ReturnType<typeof newUser>>) {
+    const png = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer();
+    for (const type of Object.values(FileType)) {
+      await agent
+        .put(`/api/application/files/${type}`)
+        .attach('file', png, 'a.png')
+        .expect(200);
+    }
+  }
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -92,6 +109,12 @@ describe('Application (e2e)', () => {
 
   afterAll(async () => {
     const user = { email: { endsWith: `@${run}.test` } };
+    const files = await prisma.applicationFile.findMany({
+      where: { application: { user } },
+    });
+    if (files.length) {
+      await app.get(StorageDisk).delete(files.map((f) => f.storageKey));
+    }
     await prisma.application.deleteMany({ where: { user } });
     await prisma.user.deleteMany({ where: user });
     await prisma.question.deleteMany({ where: { id: questionId } });
@@ -115,6 +138,7 @@ describe('Application (e2e)', () => {
       submittedAt: null,
       info: null,
       answers: [],
+      files: [],
     });
 
     await agent
@@ -198,6 +222,7 @@ describe('Application (e2e)', () => {
       .expect(200);
     const { body } = await agent.post('/api/application/submit').expect(400);
     expect(body.missing.info).toEqual(['phone']);
+    expect(body.missing.files).toEqual(Object.values(FileType));
     expect(body.missing.questions).toContain(questionId);
   });
 
@@ -205,6 +230,7 @@ describe('Application (e2e)', () => {
     const agent = await newUser();
     await agent.patch('/api/application/info').send(fullInfo).expect(200);
     await answerAll(agent);
+    await uploadAll(agent);
 
     const results = await Promise.all(
       [1, 2, 3].map(() => agent.post('/api/application/submit')),
@@ -231,6 +257,7 @@ describe('Application (e2e)', () => {
       .send({ ...fullInfo, nickname: '<b>เทส</b>' })
       .expect(200);
     await answerAll(agent);
+    await uploadAll(agent);
     // เมลของเทสก่อนหน้าอาจยังส่งไม่เสร็จ จึงหาจากชื่อเล่นของคนนี้
     const received = () =>
       mail.mails.filter((m) => m.html?.includes('&lt;b&gt;เทส'));
@@ -251,6 +278,7 @@ describe('Application (e2e)', () => {
     const agent = await newUser();
     await agent.patch('/api/application/info').send(fullInfo).expect(200);
     await answerAll(agent);
+    await uploadAll(agent);
     const send = jest
       .spyOn(mail, 'send')
       .mockRejectedValue(new Error('mail server down'));
