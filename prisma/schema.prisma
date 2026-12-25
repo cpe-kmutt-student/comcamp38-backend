@@ -33,10 +33,13 @@ model User {
   sessions             Session[]
   accounts             Account[]
   application          Application?
-  updatedApplications  Application[] @relation("ApplicationUpdatedBy")
-  reviewedApplications Application[] @relation("ApplicationReviewedBy")
+  updatedApplications  Application[]  @relation("ApplicationUpdatedBy")
+  reviewedApplications Application[]  @relation("ApplicationReviewedBy")
   gradedAnswers        AnswerScore[]
   emailJobs            EmailJob[]
+  helpRequests         HelpRequest[]  @relation("HelpAskedBy")
+  repliedHelpRequests  HelpRequest[]  @relation("HelpRepliedBy")
+  updatedSettings      CampSettings[]
 
   @@map("user")
 }
@@ -261,6 +264,7 @@ model AnswerScore {
 
 enum EmailType {
   application_received
+  help_replied
 }
 
 enum EmailStatus {
@@ -282,8 +286,51 @@ model EmailJob {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  @@unique([userId, type]) // คนหนึ่งได้เมลแต่ละแบบครั้งเดียว
+  @@index([userId])
   @@index([status, nextAttemptAt])
   @@index([sentAt])
   @@map("email_job")
+}
+
+// ---------------------------------------------------------------------------
+// ขอความช่วยเหลือ: น้องถามหนึ่งเรื่อง พี่ค่ายตอบหนึ่งครั้ง ถามต่อคือเปิดเรื่องใหม่
+// ---------------------------------------------------------------------------
+
+enum HelpStatus {
+  open
+  answered
+}
+
+model HelpRequest {
+  id          String     @id @default(uuid())
+  userId      String
+  user        User       @relation("HelpAskedBy", fields: [userId], references: [id], onDelete: Cascade)
+  status      HelpStatus @default(open)
+  message     String
+  reply       String?
+  repliedById String?
+  repliedBy   User?      @relation("HelpRepliedBy", fields: [repliedById], references: [id])
+  repliedAt   DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("help_request")
+}
+
+// ---------------------------------------------------------------------------
+// ตั้งค่าของค่าย มีแถวเดียว id = 1
+// ---------------------------------------------------------------------------
+
+model CampSettings {
+  id          Int       @id @default(1)
+  openAt      DateTime? // null = เปิดรับเลย
+  closeAt     DateTime? // null = ยังไม่กำหนดวันปิด
+  announceAt  DateTime? // null = ยังไม่ประกาศ น้องเห็นผลหลังเวลานี้
+  updatedById String?
+  updatedBy   User?     @relation(fields: [updatedById], references: [id])
+  updatedAt   DateTime  @updatedAt
+
+  @@map("camp_settings")
 }

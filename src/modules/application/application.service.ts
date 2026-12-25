@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { FileType, type ApplicantInfo, type Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import type { SaveAnswersDto, UpdateInfoDto } from './application.dto';
 
 export const requiredInfo = [
@@ -43,7 +44,10 @@ export const fileFields = {
 
 @Injectable()
 export class ApplicationService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+  ) {}
 
   async get(userId: string) {
     const application = await this.prisma.client.application.findUnique({
@@ -51,23 +55,33 @@ export class ApplicationService {
       select: {
         status: true,
         submittedAt: true,
+        result: true,
         info: true,
         answers: { select: { questionId: true, content: true } },
         files: fileFields,
       },
     });
 
-    // ไม่ส่ง result ออกไป เพราะน้องจะเห็นผลก่อนวันประกาศ
+    const { isAnnounced, ...period } = await this.settings.get();
     return {
       status: application?.status ?? 'draft',
       submittedAt: application?.submittedAt ?? null,
       info: application?.info ? toInfoResponse(application.info) : null,
       answers: application?.answers ?? [],
       files: application?.files ?? [],
+      period,
+      // ก่อนวันประกาศเป็น null เสมอ ห้ามส่งผลจริงออกไปก่อน
+      result:
+        isAnnounced && application?.status === 'submitted'
+          ? application.result
+          : null,
     };
   }
 
-  getQuestions() {
+  // ก่อนวันเปิดรับยังไม่ให้เห็นคำถาม
+  async getQuestions() {
+    const { openAt } = await this.settings.get();
+    if (openAt && openAt > new Date()) return [];
     return this.prisma.client.question.findMany({
       select: {
         id: true,
@@ -120,6 +134,8 @@ export class ApplicationService {
 
   async submit(userId: string) {
     await this.withDraft(userId, async (tx, applicationId) => {
+      // รอให้การแก้ชุดคำถามเสร็จก่อน (ล็อกเดียวกับ QuestionsService) คนส่งพร้อมกันไม่ต้องรอกันเอง
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(38)`;
       const [info, answers, questions, files] = await Promise.all([
         tx.applicantInfo.findUnique({ where: { applicationId } }),
         tx.answer.findMany({ where: { applicationId } }),
@@ -178,6 +194,7 @@ export class ApplicationService {
       if (status !== 'draft') {
         throw new ConflictException('ส่งใบสมัครแล้ว แก้ไขไม่ได้');
       }
+      await this.settings.assertOpen(tx);
       await run(tx, id);
     });
   }

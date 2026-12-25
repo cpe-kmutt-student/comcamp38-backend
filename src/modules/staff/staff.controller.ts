@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Param,
   ParseEnumPipe,
   ParseUUIDPipe,
@@ -14,6 +15,7 @@ import { CurrentUser } from '../../auth/current-user.decorator';
 import { AllowRoles } from '../../auth/roles.guard';
 import { UpdateInfoDto } from '../application/application.dto';
 import { AccountsService } from './accounts.service';
+import { ExportService } from './export.service';
 import { GradingService, type StaffUser } from './grading.service';
 import { StaffApplicationsService } from './staff-applications.service';
 import {
@@ -31,6 +33,7 @@ export class StaffController {
     private readonly applications: StaffApplicationsService,
     private readonly grading: GradingService,
     private readonly accounts: AccountsService,
+    private readonly exporter: ExportService,
   ) {}
 
   @Get('stats')
@@ -43,6 +46,16 @@ export class StaffController {
   @AllowRoles('regis')
   listApplications(@Query() query: ListApplicationsDto) {
     return this.applications.list(query);
+  }
+
+  // ต้องอยู่ก่อน applications/:id
+  @Get('applications/export')
+  @AllowRoles('regis')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="comcamp38.csv"')
+  @Header('Cache-Control', 'private, no-store')
+  exportApplications() {
+    return this.exporter.csv();
   }
 
   @Get('applications/:id')

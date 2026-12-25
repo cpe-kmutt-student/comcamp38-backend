@@ -9,6 +9,9 @@ import { UsersModule } from './modules/users/users.module';
 import { ApplicationModule } from './modules/application/application.module';
 import { FilesModule } from './modules/files/files.module';
 import { EmailModule } from './modules/email/email.module';
+import { HelpModule } from './modules/help/help.module';
+import { QuestionsModule } from './modules/questions/questions.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { mailOptions } from './mail.config';
 import { storageOptions } from './storage.config';
@@ -31,6 +34,9 @@ import { HealthController } from './health/health.controller';
     FilesModule,
     EmailModule,
     StaffModule,
+    HelpModule,
+    QuestionsModule,
+    SettingsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

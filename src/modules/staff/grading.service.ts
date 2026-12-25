@@ -112,7 +112,7 @@ export class GradingService {
 }
 
 // ชื่อ section ตรงกับชื่อ role ของฝ่ายที่ตรวจ
-function assertSection(user: StaffUser, section: QuestionSection) {
+export function assertSection(user: StaffUser, section: QuestionSection) {
   if (user.role !== 'admin' && user.role !== section) {
     throw new ForbiddenException('ตรวจได้เฉพาะคำถามของฝ่ายตัวเอง');
   }

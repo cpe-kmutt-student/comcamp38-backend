@@ -18,7 +18,14 @@ export function setupApp(app: INestApplication) {
   expressApp.all('/api/auth/*splat', toNodeHandler(auth));
 
   // คำตอบภาษาไทยยาวเกินค่าเริ่มต้น 100kb ได้
-  expressApp.use(express.json({ limit: '1mb' }));
+  expressApp.use(
+    express.json({
+      limit: '1mb',
+      // PostgreSQL เก็บอักขระ NUL ไม่ได้ ตัดทิ้งก่อน ไม่งั้นได้ 500
+      reviver: (_key: string, value: unknown) =>
+        typeof value === 'string' ? value.replaceAll('\0', '') : value,
+    }),
+  );
   expressApp.use(express.urlencoded({ extended: true }));
 
   app.setGlobalPrefix('api');

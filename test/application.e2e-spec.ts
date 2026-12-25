@@ -12,6 +12,7 @@ import { AppModule } from '../src/app.module';
 import { setupApp } from '../src/app.setup';
 import { EmailQueueService } from '../src/modules/email/email-queue.service';
 import { prisma } from '../src/prisma/prisma.client';
+import { PrismaService } from '../src/prisma/prisma.service';
 
 const fullInfo = {
   prefixTh: 'นาย',
@@ -54,6 +55,24 @@ describe('Application (e2e)', () => {
     return agent;
   }
 
+  // ไม่เห็นคำถามชั่วคราวของชุดอื่น ไม่งั้นชุดนั้นลบไม่ได้ หรือเราส่งใบสมัครไม่ผ่าน
+  const client = prisma.$extends({
+    query: {
+      question: {
+        findMany: ({ args, query }) =>
+          query({
+            ...args,
+            where: {
+              OR: [
+                { prompt: { not: { startsWith: 'e2e ' } } },
+                { prompt: `e2e ${run}` },
+              ],
+            },
+          }),
+      },
+    },
+  });
+
   const sendMails = () =>
     app
       .get(EmailQueueService)
@@ -92,6 +111,8 @@ describe('Application (e2e)', () => {
     })
       .overrideProvider(MailTransport)
       .useValue(mail)
+      .overrideProvider(PrismaService)
+      .useValue({ client })
       .compile();
     app = module.createNestApplication({ bodyParser: false });
     setupApp(app);
@@ -119,6 +140,7 @@ describe('Application (e2e)', () => {
     await prisma.user.deleteMany({ where: user });
     await prisma.question.deleteMany({ where: { id: questionId } });
     await app.close();
+    await prisma.$disconnect();
   });
 
   it('ต้อง login ทุก endpoint', async () => {
@@ -139,6 +161,8 @@ describe('Application (e2e)', () => {
       info: null,
       answers: [],
       files: [],
+      period: { openAt: null, closeAt: null, announceAt: null, isOpen: true },
+      result: null,
     });
 
     await agent
@@ -166,7 +190,8 @@ describe('Application (e2e)', () => {
     });
     const { body, text } = await agent.get('/api/application').expect(200);
     expect(text).not.toContain(fullInfo.nationalId);
-    expect(body).not.toHaveProperty('result');
+    expect(body.result).toBeNull();
+    expect(text).not.toContain('passed');
   });
 
   it.each([
@@ -250,6 +275,22 @@ describe('Application (e2e)', () => {
       .put('/api/application/answers')
       .send({ answers: [{ questionId, content: 'x' }] })
       .expect(409);
+  });
+
+  it('กดส่งระหว่างที่พี่กำลังแก้ชุดคำถาม ต้องรอให้แก้เสร็จก่อน', async () => {
+    const agent = await newUser();
+    let isDone = false;
+    let submitting: Promise<{ status: number }> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(38)`; // ล็อกของ QuestionsService
+      submitting = agent.post('/api/application/submit').then((response) => {
+        isDone = true;
+        return response;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(isDone).toBe(false);
+    });
+    expect((await submitting)?.status).toBe(400); // ยังกรอกไม่ครบ
   });
 
   it('ส่งใบสมัครแล้วได้เมลยืนยันฉบับเดียว ไม่มีข้อมูลอ่อนไหว', async () => {

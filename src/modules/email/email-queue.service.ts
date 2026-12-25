@@ -16,6 +16,7 @@ import type { EmailJob, Prisma } from '@prisma/client';
 import { isMailEnabled, mailDailyLimit } from '../../mail.config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ApplicationReceivedMail } from './application-received.mail';
+import { HelpRepliedMail } from './help-replied.mail';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -156,17 +157,23 @@ export class EmailQueueService {
           },
         },
       });
+    const delivery = {
+      to: { address: email },
+      retry: false, // คิวลองซ้ำเองแล้ว
+      idempotencyKey: id, // ส่งซ้ำได้ Message-ID เดิม ปลายทางจึงรู้ว่าเป็นฉบับเดียวกัน
+    } as const;
     switch (type) {
       case 'application_received':
         await this.mailer.send(ApplicationReceivedMail, {
-          to: { address: email },
+          ...delivery,
           data: {
             nickname: application?.info?.nickname ?? '',
             submittedAt: application?.submittedAt ?? new Date(),
           },
-          retry: false, // คิวลองซ้ำเองแล้ว
-          idempotencyKey: id, // ส่งซ้ำได้ Message-ID เดิม ปลายทางจึงรู้ว่าเป็นฉบับเดียวกัน
         });
+        break;
+      case 'help_replied':
+        await this.mailer.send(HelpRepliedMail, delivery);
     }
   }
 

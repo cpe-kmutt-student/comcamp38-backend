@@ -17,7 +17,7 @@ import {
   Min,
 } from 'class-validator';
 
-const Trim = () =>
+export const Trim = () =>
   Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   );
