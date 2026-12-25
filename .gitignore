@@ -1,4 +1,7 @@
- # compiled output
+# เมลและไฟล์อัปโหลดที่เขียนลงเครื่องตอน dev
+/var
+
+# compiled output
 /dist
 /node_modules
 /build

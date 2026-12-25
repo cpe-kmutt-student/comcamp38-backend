@@ -1,7 +1,7 @@
 services:
   postgres:
-    image: postgres:16-alpine
-    container_name: group-app-postgres
+    image: postgres:17
+    container_name: comcamp38-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: app_db
@@ -10,12 +10,56 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app_user -d app_db"]
       interval: 5s
       timeout: 5s
       retries: 20
 
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    container_name: comcamp38-rustfs
+    restart: unless-stopped
+    depends_on:
+      rustfs-permission:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: local-access-key
+      RUSTFS_SECRET_KEY: local-secret-key
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # RustFS รันด้วย uid 10001 ต้องเป็นเจ้าของโฟลเดอร์ก่อน
+  rustfs-permission:
+    image: alpine:3.24
+    network_mode: none
+    command: chown -R 10001:10001 /data
+    volumes:
+      - rustfs_data:/data
+
+  # สร้าง bucket ครั้งแรก รันซ้ำได้
+  rustfs-bucket:
+    image: rustfs/rustfs:1.1.0
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      S3_USER: local-access-key:local-secret-key
+    entrypoint: ["sh", "-c"]
+    command:
+      - curl -fsS -X PUT --aws-sigv4 aws:amz:us-east-1:s3 --user "$$S3_USER" http://rustfs:9000/comcamp38
+
 volumes:
-  pg_data:
+  postgres_data:
+  rustfs_data:

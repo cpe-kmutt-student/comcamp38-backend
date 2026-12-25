@@ -8,6 +8,6 @@ export class HealthController {
     @Get()
     async check() {
         await this.prisma.client.$queryRaw`SELECT 1`;
-        return { status: 'ok', database: 'mysql' };
+        return { status: 'ok', database: 'postgresql' };
     }
 }

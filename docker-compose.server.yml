@@ -1,0 +1,100 @@
+# เว็บทดสอบบน server เปิดพอร์ตเฉพาะ 127.0.0.1 คนนอกเข้าผ่าน Cloudflare Tunnel เท่านั้น
+# docker compose -f docker-compose.server.yml up -d --build
+name: comcamp38-test
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: app_db
+      POSTGRES_USER: app_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_user -d app_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      rustfs-permission:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?}
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # RustFS รันด้วย uid 10001 ต้องเป็นเจ้าของโฟลเดอร์ก่อน
+  rustfs-permission:
+    image: alpine:3.24
+    network_mode: none
+    command: chown -R 10001:10001 /data
+    volumes:
+      - rustfs_data:/data
+
+  # สร้าง bucket ครั้งแรก รันซ้ำได้
+  rustfs-bucket:
+    image: rustfs/rustfs:1.1.0
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      S3_USER: ${S3_ACCESS_KEY}:${S3_SECRET_KEY}
+    entrypoint: ["sh", "-c"]
+    command:
+      - curl -fsS -X PUT --aws-sigv4 aws:amz:us-east-1:s3 --user "$$S3_USER" http://rustfs:9000/comcamp38
+
+  backend:
+    build: .
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs-bucket:
+        condition: service_completed_successfully
+    # ไม่มี ENABLE_TEST_LOGIN จึงเข้าได้ทาง Google อย่างเดียว
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      FRONTEND_URL: ${FRONTEND_URL:?}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      # เว้นว่าง = ไม่ส่งเมล เมลค้างในคิวจนกว่าจะใส่
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_DAILY_LIMIT: ${MAIL_DAILY_LIMIT:-}
+      DATABASE_URL: postgresql://app_user:${POSTGRES_PASSWORD}@postgres:5432/app_db
+      S3_ENDPOINT: http://rustfs:9000
+      S3_BUCKET: comcamp38
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    ports:
+      - "127.0.0.1:3001:3001"
+
+volumes:
+  postgres_data:
+  rustfs_data:

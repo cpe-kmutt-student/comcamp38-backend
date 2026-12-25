@@ -1,132 +1,106 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# ComCamp 38 Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS 12, Prisma 6, PostgreSQL 17, Better Auth
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## เริ่มใช้งาน
 
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+ต้องมี Node.js 24 และ Docker
 
 ```bash
-$ npm install
+npm install
+cp .env.example .env
+docker compose up -d
+npx prisma migrate deploy
+npx prisma generate
+npm run seed
+npm run start:dev
 ```
 
-## Compile and run the project
+API อยู่ที่ http://localhost:3001/api เช็กได้ที่ `/api/health`
+
+`npm run seed` ใส่คำถามตัวอย่างและสร้างผู้ใช้จำลอง `<role>@test.local` รหัสผ่านอยู่ใน `TEST_USER_PASSWORD` ถ้าจะลอง login ด้วย Google ให้ขอ Client ID กับ Secret จากทีมเทคนิคมาใส่ใน `.env`
+
+## อีเมล
+
+ถ้าไม่ใส่ `SMTP_URL` เครื่อง dev จะเขียนอีเมลเป็นไฟล์ `.eml` ใน `var/mail` แทนการส่งจริง ส่วนบน server จะไม่ส่งเลย ถ้าจะส่งจริงให้ใส่ทั้ง `SMTP_URL` และ `MAIL_FROM`
+
+มีอีเมลสองชนิด
+
+- `application_received` ยืนยันเมื่อน้องกดส่งใบสมัคร
+- `help_replied` บอกน้องว่าพี่ค่ายตอบแล้ว มีแค่ลิงก์ไปอ่านในเว็บ ไม่มีคำถามและคำตอบ
+
+อีเมลเข้าคิวในตาราง `email_job` พร้อมกับการบันทึกข้อมูล แล้ว backend ส่งจากคิวทุก 10 วินาที
+
+- ส่งไม่เกิน `MAIL_DAILY_LIMIT` ฉบับใน 24 ชั่วโมงล่าสุด ค่าเริ่มต้น 400 เพราะ Gmail ให้ 500 ส่วนที่เกินรอในคิวแล้วส่งต่อเอง
+- ส่งไม่ออกจะลองใหม่ เว้นช่วงนานขึ้นเรื่อยๆ ราวสองวันแล้วเลิก ถ้าที่อยู่ไม่มีจริงเลิกทันที admin สั่งส่งใหม่ได้
+- รหัสผ่านผิดหรือ Gmail แจ้งว่าเต็มโควตา จะหยุดทั้งคิว 1 ชั่วโมง แก้แล้ว restart backend เพื่อส่งต่อทันที
+- ถ้ายังไม่ใส่ `SMTP_URL` บน server อีเมลจะค้างในคิว และทยอยส่งเมื่อใส่แล้ว ล้างข้อมูลทดสอบก่อนใส่
+- ถ้าเน็ตหลุดจังหวะที่ส่งเสร็จพอดี ผู้รับอาจได้ซ้ำหนึ่งฉบับ
+
+## ที่เก็บไฟล์
+
+เอกสารของผู้สมัครอยู่ใน RustFS ส่วน database เก็บแค่ที่อยู่ไฟล์ `docker compose up -d` เปิด RustFS และสร้าง bucket ให้แล้ว ถ้าเว้น `S3_ENDPOINT` ว่าง เครื่อง dev จะเก็บไฟล์ใน `var/storage` แทน ส่วนบน server ต้องใส่
+
+คนนอกเข้า RustFS ตรงๆ ไม่ได้ ทุกไฟล์ผ่าน backend ซึ่งเช็กสิทธิ์ก่อน
+
+## เทส
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm test
+npm run test:e2e
+npm run lint
 ```
 
-## Run tests
+e2e ใช้ database ใน `.env` และลบข้อมูลที่สร้างเองเมื่อจบ ปิด backend ที่รันอยู่ก่อน ไม่งั้นมันจะแย่งส่งอีเมลในคิวของเทส
+
+## เอกสาร
+
+- [docs/application-api.md](docs/application-api.md) API ใบสมัคร
+- [docs/staff-api.md](docs/staff-api.md) API ฝั่ง staff
+- [docs/er-diagram.md](docs/er-diagram.md) โครงสร้าง database
+
+## เว็บทดสอบบน server
+
+ตั้งค่าใน `.env` ข้างไฟล์ compose: `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `FRONTEND_URL`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+docker compose -f docker-compose.server.yml up -d --build
+docker compose -f docker-compose.server.yml exec backend node dist/seed.js
 ```
 
-## Deployment
+วันรับสมัครและวันประกาศผล admin ตั้งในเว็บ ไม่ได้อยู่ใน `.env`
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## สำรองและกู้ข้อมูล
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+รันบน server ใน `~/comcamp38-test` ตอนที่ระบบเปิดอยู่
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+bash scripts/backup.sh
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+ได้ `db.dump` กับ `files.tar` ใน `~/comcamp38-backups/auto/<เวลา>` เก็บ 14 ชุดล่าสุด โฟลเดอร์ที่ทำเองข้างนอก `auto` ไม่ถูกลบ ชื่อที่ลงท้ายด้วย `.partial` คือยังไม่เสร็จ ห้ามใช้
 
-## Observability
+ถ้าจะให้รันเองทุกวันตอนตี 3 ให้รันด้วยมือสำเร็จหนึ่งครั้งก่อน แล้วใส่บรรทัดนี้ใน `crontab -e` เวลานับตามเขตเวลาของ server
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+```cron
+0 3 * * * bash "$HOME/comcamp38-test/scripts/backup.sh" >> "$HOME/comcamp38-backups/backup.log" 2>&1
+```
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+ไม่มีการแจ้งเตือนถ้าสำรองไม่สำเร็จ ให้เปิดดู `backup.log` เป็นระยะ
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
+ลองว่าชุดสำรองกู้ database ได้จริง คำสั่งนี้กู้ลง database ชั่วคราว แสดงจำนวนแถว แล้วลบเฉพาะตัวชั่วคราว ส่วนไฟล์แนบเช็กแค่ว่าอ่านได้
 
 ```bash
-$ npx @nestjs/observe link
+bash scripts/restore.sh --check ~/comcamp38-backups/auto/<เวลา>
 ```
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
+กู้จริง ข้อมูลปัจจุบันจะถูกทับและเว็บหยุดชั่วคราว ต้องพิมพ์ `RESTORE` เพื่อยืนยัน
 
 ```bash
-$ npm install @nestjs/observe
+bash scripts/restore.sh ~/comcamp38-backups/auto/<เวลา>
 ```
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- ระหว่างกู้ต้องมีที่ว่างพอเก็บทั้งข้อมูลเดิมและข้อมูลใหม่
+- อีเมลที่ยังค้างคิวในชุดสำรองจะถูกส่งหลังกู้ ฉบับที่ส่งไปแล้วหลังเวลาสำรองอาจไปซ้ำ
+- ชุดสำรองไม่มี `.env` ให้เก็บแยกไว้ในที่ปลอดภัย
+- ชุดสำรองอยู่บน server เดียวกับข้อมูลจริง ถ้า server หายหรือดิสก์เสียจะหายไปด้วย ต้องคัดลอกไปเก็บเครื่องอื่นเอง และข้างในมีข้อมูลส่วนตัวของน้อง ให้เก็บในที่ที่คนอื่นเปิดไม่ได้
