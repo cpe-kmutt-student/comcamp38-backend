@@ -83,6 +83,8 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      # true = ทุกคนที่ login เลือก role เองได้ เปิดเฉพาะช่วงให้ทีมลอง ห้ามมีข้อมูลจริง
+      ENABLE_ROLE_SWITCH: ${ENABLE_ROLE_SWITCH:-}
       # เว้นว่าง = ไม่ส่งเมล เมลค้างในคิวจนกว่าจะใส่
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}

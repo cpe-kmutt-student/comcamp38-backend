@@ -207,6 +207,15 @@ admin คนแรกต้องตั้งใน database เอง:
 UPDATE "user" SET role = 'admin' WHERE email = 'name@gmail.com';
 ```
 
+## ให้ทีมลองทุก role (เว็บทดสอบ)
+
+ตั้ง `ENABLE_ROLE_SWITCH=true` แล้วทุกคนที่ login เลือก role ของตัวเองได้ในหน้า `/application` รวมถึง admin จึงเห็นข้อมูลทุกใบสมัคร ใช้ได้เฉพาะตอนที่ไม่มีข้อมูลจริง ค่าเริ่มต้นคือปิด และปิดเสมอเมื่อ `FRONTEND_URL` เป็น `https://38.comcamp.io`
+
+- `GET /api/users/role-switch` ตอบ `{ "enabled": true }`
+- `PUT /api/users/me/role` ส่ง `{ "role": "regis" }` ตอนปิดอยู่ได้ 404
+
+ปิดแล้ว role ที่เลือกไว้ยังอยู่ ต้องถอนสิทธิ์คนที่ไม่เกี่ยวด้วย
+
 ## ยังไม่มี
 
 - จัดอันดับ และเกณฑ์รวมคะแนนจริง รอฝ่ายวิชาการและทะเบียน ตอนนี้มีแค่คะแนนรวมร่างใน CSV
