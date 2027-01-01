@@ -10,6 +10,7 @@ import {
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsInt,
@@ -93,6 +94,12 @@ export class FixRequestDto {
 export class ResultDto {
   @IsEnum(ApplicationResult)
   result: ApplicationResult;
+}
+
+export class DecideFixRequestDto {
+  // true = อนุมัติ ได้กำหนดเวลาแก้ใหม่, false = ไม่อนุมัติ
+  @IsBoolean()
+  approve: boolean;
 }
 
 export class ScoreDto {

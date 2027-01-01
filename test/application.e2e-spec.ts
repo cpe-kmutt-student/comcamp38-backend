@@ -159,6 +159,7 @@ describe('Application (e2e)', () => {
       status: 'draft',
       submittedAt: null,
       fix: null,
+      fixRequests: [],
       info: null,
       answers: [],
       files: [],

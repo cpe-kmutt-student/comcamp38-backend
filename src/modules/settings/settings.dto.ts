@@ -1,4 +1,4 @@
-import { IsISO8601, Matches, ValidateIf } from 'class-validator';
+import { IsISO8601, IsInt, IsOptional, Matches, Max, Min, ValidateIf } from 'class-validator';
 
 // ISO8601 กว้างกว่าที่ Date อ่านได้ และต้องมีเขตเวลา ไม่งั้นเวลาเพี้ยนตามเครื่อง server
 const DATE_TIME =
@@ -15,4 +15,11 @@ export class UpdateSettingsDto {
   @DateOrNull() openAt: string | null;
   @DateOrNull() closeAt: string | null;
   @DateOrNull() announceAt: string | null;
+
+  // น้องมีเวลากี่วันหลังถูกแจ้งให้แก้เอกสาร ไม่ส่ง = ใช้ค่าเดิม
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(30)
+  fixDays?: number;
 }

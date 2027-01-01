@@ -18,6 +18,7 @@
 | PATCH | `/applications/:id/info` | regis | แก้ข้อมูลให้น้อง |
 | PUT | `/applications/:id/review` | regis | บันทึกผลตรวจข้อมูล |
 | POST | `/applications/:id/fix-request` | regis | แจ้งน้องแก้เอกสาร |
+| POST | `/applications/:id/fix-requests/:rid/decide` | regis | พิจารณาคำขอของน้อง |
 | PUT | `/applications/:id/result` | regis | ตั้งผลคัดเลือก |
 | GET | `/grading/:section` | ฝ่ายของ section นั้น | รายการใบสมัครที่ต้องตรวจ |
 | GET | `/grading/:section/:applicationId` | ฝ่ายของ section นั้น | คำตอบและคะแนน |
@@ -79,7 +80,14 @@
 - แจ้งซ้ำคือแทนเรื่องเดิม ถ้าอีเมลฉบับก่อนยังไม่ถูกส่งจะไม่เพิ่มอีกฉบับ
 - น้องแก้ครบแล้วกดส่ง สถานะเป็น `fixed`
 - ตั้ง `review` เป็น `approved` หรือ `pending` คือปิดเรื่อง ไฟล์กลับไปล็อก
-- `GET /applications/:id` มี `fixMessage`, `fixRequestedAt`, `fixSentAt` และแต่ละไฟล์มี `needsFix` กับ `fixedAt` เป็นเวลาที่น้องอัปใหม่
+- แจ้งแก้แล้วน้องมีเวลาตาม `fixDays` ใน `/settings` (ค่าเริ่มต้น 3 วัน) เก็บเป็น `fixDeadlineAt` เลยกำหนดแล้วน้องอัปไม่ได้
+- `GET /applications/:id` มี `fixMessage`, `fixRequestedAt`, `fixSentAt`, `fixDeadlineAt` และแต่ละไฟล์มี `needsFix` กับ `fixedAt` เป็นเวลาที่น้องอัปใหม่
+
+`POST /applications/:id/fix-requests/:rid/decide` ส่ง `{ "approve": true }`
+
+- อนุมัติได้กำหนดเวลาแก้ใหม่ ต่อจากกำหนดเดิมถ้ายังไม่เลย ไม่งั้นนับจากตอนนี้ รวมแล้วไม่เกิน 7 วันนับจากวันที่แจ้ง (ค่าชั่วคราว)
+- ไม่อนุมัติแค่ปิดคำขอ น้องยื่นใหม่ได้ ตัดสินแล้วตัดสินซ้ำไม่ได้ 409
+- `GET /applications/:id` มี `fixRequests` รายการคำขอของน้อง พร้อม `decidedBy` คนที่ตัดสิน
 
 ## ให้คะแนน
 
@@ -158,13 +166,14 @@
 
 ## วันรับสมัครและวันประกาศผล
 
-`PUT /settings` ต้องส่งครบทั้งสามช่อง `null` คือไม่กำหนด ต้องมีทั้งเวลาและเขตเวลา ไม่งั้นได้ 400
+`PUT /settings` ต้องส่งครบทั้งสามช่อง `null` คือไม่กำหนด ต้องมีทั้งเวลาและเขตเวลา ไม่งั้นได้ 400 `fixDays` ไม่ส่งได้ ใช้ค่าเดิม จำนวนเต็ม 1 ถึง 30
 
 ```json
 {
   "openAt": "2027-01-05T09:00:00+07:00",
   "closeAt": "2027-02-05T23:59:00+07:00",
-  "announceAt": "2027-02-20T18:00:00+07:00"
+  "announceAt": "2027-02-20T18:00:00+07:00",
+  "fixDays": 3
 }
 ```
 

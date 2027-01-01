@@ -43,8 +43,26 @@ describe('Fix request (e2e)', () => {
     const ask = (body: object) => regis.post(`${url}/fix-request`).send(body);
     const mine = async () => (await agent.get('/api/application')).body;
     const send = () => agent.post('/api/application/fix/submit');
+    const apply = (body: object) =>
+      agent.post('/api/application/fix/request').send(body);
+    const decide = (rid: string, approve: boolean) =>
+      regis.post(`${url}/fix-requests/${rid}/decide`).send({ approve });
+    const setDeadline = (fixDeadlineAt: Date | null) =>
+      prisma.application.update({ where: { userId }, data: { fixDeadlineAt } });
     const jobs = () => prisma.emailJob.findMany({ where: { userId } });
-    return { agent, userId, url, upload, ask, mine, send, jobs };
+    return {
+      agent,
+      userId,
+      url,
+      upload,
+      ask,
+      mine,
+      send,
+      apply,
+      decide,
+      setDeadline,
+      jobs,
+    };
   }
 
   const request = { files: ['transcript'], message: 'ผลการเรียนไม่ชัด' };
@@ -62,6 +80,7 @@ describe('Fix request (e2e)', () => {
     expect((await user.mine()).fix).toEqual({
       message: request.message,
       requestedAt: expect.any(String),
+      deadline: expect.any(String),
       sentAt: null,
       files: [{ type: 'transcript', isFixed: false }],
     });
@@ -159,5 +178,109 @@ describe('Fix request (e2e)', () => {
     await user.upload('transcript').expect(200);
     await user.send().expect(200);
     closed.mockRestore();
+  });
+
+  // fixDays จากค่าใน database จริง เพราะ admin ตั้งได้
+  async function fixDays() {
+    const settings = await prisma.campSettings.findUnique({ where: { id: 1 } });
+    return Math.max(1, settings?.fixDays ?? 3);
+  }
+
+  it('แจ้งแก้ได้กำหนดเวลา และเลยกำหนดแล้วอัปไม่ได้แต่ส่งงานที่แก้เสร็จแล้วได้', async () => {
+    const user = await applicant();
+    await user.ask(request).expect(200);
+    const deadline = new Date((await user.mine()).fix.deadline);
+    const span = Math.abs(
+      deadline.getTime() - (Date.now() + (await fixDays()) * 86_400_000),
+    );
+    expect(span).toBeLessThan(120_000);
+    expect((await user.mine()).fixRequests).toEqual([]);
+
+    await user.upload('transcript').expect(200); // แก้เสร็จก่อนหมดเวลา
+    await user.setDeadline(new Date(Date.now() - 60_000));
+    await user.upload('transcript').expect(409); // เลยเวลาแล้วปิดสิทธิ์แก้
+    await user.send().expect(200); // ส่งงานที่แก้เสร็จแล้วได้เสมอ
+    await user.apply({ type: 'extend', reason: 'ขอก่อน' }).expect(409);
+  });
+
+  it('ยื่นคำขอ อนุมัติได้กำหนดใหม่ ขอซ้ำประเภทเดิมไม่ได้ แต่ขอเปิดสิทธิ์แก้ได้', async () => {
+    const user = await applicant();
+    await user.ask(request).expect(200);
+    await user.setDeadline(new Date(Date.now() - 60_000));
+    await user.upload('transcript').expect(409);
+
+    const apply = (type: string) => user.apply({ type, reason: 'ขอก่อน' });
+    await apply('extend').expect(200);
+    expect((await user.mine()).fixRequests).toEqual([
+      {
+        id: expect.any(String),
+        type: 'extend',
+        reason: 'ขอก่อน',
+        status: 'pending',
+        createdAt: expect.any(String),
+        decidedAt: null,
+      },
+    ]);
+    await apply('extend').expect(409); // ค้างรออยู่แล้ว ยื่นอีกไม่ได้
+    await apply('fix').expect(409); // คนละประเภทก็ไม่ได้
+
+    await user.upload('transcript').expect(409); // ยังไม่ตัดสิน ยังล็อกอยู่
+    const asked = await user.mine();
+    const { body: afterApprove } = await user
+      .decide(asked.fixRequests[0].id, true)
+      .expect(200);
+    expect(afterApprove.fixRequests[0]).toMatchObject({
+      status: 'approved',
+      decidedAt: expect.any(String),
+      decidedBy: { name: expect.any(String) },
+    });
+    expect(new Date(afterApprove.fixDeadlineAt).getTime()).toBeGreaterThan(
+      Date.now(),
+    );
+    await user.upload('transcript').expect(200); // กลับมาแก้ได้แล้ว
+
+    await apply('extend').expect(409); // ประเภทเดียวกันอนุมัติแล้วรอบนี้ ขออีกไม่ได้
+    const { body: second } = await apply('fix').expect(200); // ขอเปิดสิทธิ์แก้ได้
+    await user.decide(second.fixRequests.at(-1).id, false).expect(200);
+    await apply('fix').expect(200); // ปฏิเสธแล้วยื่นใหม่ได้
+  });
+
+  it('ขยายเวลาได้ไม่เกิน 7 วันนับจากวันที่ทะเบียนแจ้ง', async () => {
+    const user = await applicant();
+    await user.ask(request).expect(200);
+    const requestedAt = new Date(Date.now() - 6.9 * 86_400_000);
+    await prisma.application.update({
+      where: { userId: user.userId },
+      data: {
+        fixRequestedAt: requestedAt,
+        fixDeadlineAt: new Date(Date.now() - 60_000),
+      },
+    });
+    await user.apply({ type: 'fix', reason: 'ขอก่อน' }).expect(200);
+    const rid = (await user.mine()).fixRequests[0].id;
+    const { body } = await user.decide(rid, true).expect(200);
+    const cap = requestedAt.getTime() + 7 * 86_400_000;
+    expect(Math.abs(new Date(body.fixDeadlineAt).getTime() - cap)).toBeLessThan(
+      2_000,
+    );
+  });
+
+  it('ตัดสินแล้วตัดสินซ้ำไม่ได้ และคำขอของคนอื่นแตะไม่ได้', async () => {
+    const user = await applicant();
+    const other = await applicant();
+    await user.ask(request).expect(200);
+    await other.ask(request).expect(200);
+    await user.setDeadline(new Date(Date.now() - 60_000));
+    await user.apply({ type: 'extend', reason: 'ขอก่อน' }).expect(200);
+    const rid = (await user.mine()).fixRequests[0].id;
+    await user.decide(rid, true).expect(200);
+    await user.decide(rid, false).expect(409);
+    // คำขอของ user แต่ส่งไปกับใบสมัครของ other
+    const { body } = await regis.get(other.url).expect(200);
+    await regis
+      .post(`${user.url}/fix-requests/${rid}/decide`)
+      .send({ approve: false })
+      .expect(409);
+    expect(body).toBeDefined();
   });
 });

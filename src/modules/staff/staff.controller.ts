@@ -21,6 +21,7 @@ import { ExportService } from './export.service';
 import { GradingService, type StaffUser } from './grading.service';
 import { StaffApplicationsService } from './staff-applications.service';
 import {
+  DecideFixRequestDto,
   FixRequestDto,
   ListApplicationsDto,
   PageDto,
@@ -96,6 +97,18 @@ export class StaffController {
     @Body() dto: FixRequestDto,
   ) {
     return this.applications.requestFix(user.id, id, dto);
+  }
+
+  @Post('applications/:id/fix-requests/:rid/decide')
+  @HttpCode(200)
+  @AllowRoles('regis')
+  decideFixRequest(
+    @CurrentUser() user: StaffUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('rid', ParseUUIDPipe) rid: string,
+    @Body() dto: DecideFixRequestDto,
+  ) {
+    return this.applications.decideFixRequest(user.id, id, rid, dto);
   }
 
   @Put('applications/:id/result')

@@ -40,6 +40,7 @@ model User {
   helpRequests         HelpRequest[]  @relation("HelpAskedBy")
   repliedHelpRequests  HelpRequest[]  @relation("HelpRepliedBy")
   updatedSettings      CampSettings[]
+  decidedFixRequests   FixRequest[]   @relation("FixRequestDecidedBy")
 
   @@map("user")
 }
@@ -114,6 +115,17 @@ enum ReviewStatus {
   fixed // น้องแก้เอกสารแล้ว รอตรวจใหม่
 }
 
+enum FixRequestType {
+  extend // ขอยืดเวลาแก้เอกสาร
+  fix // ขอเปิดสิทธิ์แก้เอกสาร
+}
+
+enum FixRequestStatus {
+  pending // รอทะเบียนพิจารณา
+  approved
+  denied
+}
+
 model Application {
   id          String            @id @default(uuid())
   userId      String            @unique
@@ -137,13 +149,15 @@ model Application {
   fixMessage     String? // น้องเห็นข้อความนี้
   fixRequestedAt DateTime?
   fixSentAt      DateTime? // น้องกดส่งให้ตรวจใหม่
+  fixDeadlineAt  DateTime? // เลยเวลานี้แล้วแก้ไม่ได้ ต้องยื่นคำขอ
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  info    ApplicantInfo?
-  files   ApplicationFile[]
-  answers Answer[]
+  info        ApplicantInfo?
+  files       ApplicationFile[]
+  answers     Answer[]
+  fixRequests FixRequest[]
 
   @@index([status])
   @@map("application")
@@ -217,6 +231,25 @@ model ApplicationFile {
 enum QuestionSection {
   academic
   regis
+}
+
+// ---------------------------------------------------------------------------
+// คำขอยืดเวลา / ขอเปิดสิทธิ์แก้เอกสาร หลังเลยกำหนดเวลา
+// ---------------------------------------------------------------------------
+
+model FixRequest {
+  id            String           @id @default(uuid())
+  applicationId String
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  type          FixRequestType
+  reason        String
+  status        FixRequestStatus @default(pending)
+  createdAt     DateTime         @default(now())
+  decidedAt     DateTime?
+  decidedById   String?
+  decidedBy     User?            @relation("FixRequestDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@map("fix_request")
 }
 
 model Question {
@@ -337,6 +370,7 @@ model CampSettings {
   openAt      DateTime? // null = เปิดรับเลย
   closeAt     DateTime? // null = ยังไม่กำหนดวันปิด
   announceAt  DateTime? // null = ยังไม่ประกาศ น้องเห็นผลหลังเวลานี้
+  fixDays     Int       @default(3) // น้องมีเวลากี่วันหลังถูกแจ้งให้แก้เอกสาร
   updatedById String?
   updatedBy   User?     @relation(fields: [updatedById], references: [id])
   updatedAt   DateTime  @updatedAt

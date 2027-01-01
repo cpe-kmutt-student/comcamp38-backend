@@ -14,16 +14,22 @@ import {
   toInfoResponse,
 } from '../application/application.service';
 import type {
+  DecideFixRequestDto,
   FixRequestDto,
   ListApplicationsDto,
   ReviewDto,
 } from './staff.dto';
+
+// รวมแล้วไม่เกิน 7 วันนับจากวันแจ้ง ค่าชั่วคราว รอคำตอบจากฝ่ายวิชาการ
+const FIX_MAX_TOTAL_DAYS = 7;
+const DAY_MS = 86_400_000;
 
 // ปิดเรื่องที่แจ้งให้แก้ ไฟล์กลับไปล็อกเหมือนเดิม
 const noFix = {
   fixMessage: null,
   fixRequestedAt: null,
   fixSentAt: null,
+  fixDeadlineAt: null,
   files: {
     updateMany: { where: {}, data: { needsFix: false, fixedAt: null } },
   },
@@ -155,8 +161,21 @@ export class StaffApplicationsService {
         fixMessage: true,
         fixRequestedAt: true,
         fixSentAt: true,
+        fixDeadlineAt: true,
         files: {
           select: { ...fileFields.select, needsFix: true, fixedAt: true },
+        },
+        fixRequests: {
+          select: {
+            id: true,
+            type: true,
+            reason: true,
+            status: true,
+            createdAt: true,
+            decidedAt: true,
+            decidedBy: staffName,
+          },
+          orderBy: { createdAt: 'asc' },
         },
       },
     });
@@ -208,16 +227,19 @@ export class StaffApplicationsService {
     });
   }
 
-  // แจ้งซ้ำคือแทนเรื่องเดิม
+  // แจ้งซ้ำคือแทนเรื่องเดิม นับกำหนดเวลาใหม่จากวันที่แจ้งครั้งล่าสุด
   requestFix(staffId: string, id: string, { files, message }: FixRequestDto) {
     return this.updateSubmitted(id, async (tx) => {
       const now = new Date();
+      const settings = await tx.campSettings.findUnique({ where: { id: 1 } });
+      const fixDays = Math.max(1, settings?.fixDays ?? 3);
       const { userId } = await tx.application.update({
         where: { id },
         data: {
           ...noFix,
           fixMessage: message,
           fixRequestedAt: now,
+          fixDeadlineAt: new Date(now.getTime() + fixDays * DAY_MS),
           reviewStatus: 'needs_fix',
           reviewedAt: now,
           reviewedById: staffId,
@@ -236,6 +258,60 @@ export class StaffApplicationsService {
         where: { ...job, status: 'pending' },
       });
       if (!waiting) await tx.emailJob.create({ data: job });
+    });
+  }
+
+  // พิจารณาคำขอยืดเวลา / ขอเปิดสิทธิ์แก้ของน้อง
+  decideFixRequest(
+    staffId: string,
+    id: string,
+    rid: string,
+    { approve }: DecideFixRequestDto,
+  ) {
+    return this.updateSubmitted(id, async (tx) => {
+      const now = new Date();
+      const application = await tx.application.findUniqueOrThrow({
+        where: { id },
+        select: { fixRequestedAt: true, fixDeadlineAt: true },
+      });
+      const request = await tx.fixRequest.findUnique({ where: { id: rid } });
+      if (!request || request.applicationId !== id) {
+        throw new NotFoundException('ไม่พบคำขอ');
+      }
+      if (request.status !== 'pending') {
+        throw new ConflictException('คำขอนี้ได้รับการพิจารณาแล้ว');
+      }
+      if (!approve) {
+        await tx.fixRequest.update({
+          where: { id: rid },
+          data: { status: 'denied', decidedAt: now, decidedById: staffId },
+        });
+        return;
+      }
+      if (!application.fixRequestedAt) {
+        throw new ConflictException('ไม่มีคำขอแก้เอกสารที่เปิดอยู่');
+      }
+      const settings = await tx.campSettings.findUnique({ where: { id: 1 } });
+      const fixDays = Math.max(1, settings?.fixDays ?? 3);
+      // ต่อจากกำหนดเดิมถ้ายังไม่เลย ไม่งั้นนับจากตอนนี้ แต่รวมแล้วไม่เกิน 7 วันนับจากวันแจ้ง
+      const base =
+        application.fixDeadlineAt && application.fixDeadlineAt > now
+          ? application.fixDeadlineAt
+          : now;
+      const deadline = new Date(
+        Math.min(
+          base.getTime() + fixDays * DAY_MS,
+          application.fixRequestedAt.getTime() + FIX_MAX_TOTAL_DAYS * DAY_MS,
+        ),
+      );
+      await tx.application.update({
+        where: { id },
+        data: { fixDeadlineAt: deadline },
+      });
+      await tx.fixRequest.update({
+        where: { id: rid },
+        data: { status: 'approved', decidedAt: now, decidedById: staffId },
+      });
     });
   }
 

@@ -35,13 +35,14 @@ export class SettingsService {
   }
 
   async getForAdmin() {
-    const [settings, withoutResult] = await Promise.all([
+    const [settings, row, withoutResult] = await Promise.all([
       this.get(),
+      this.prisma.client.campSettings.findUnique({ where: { id: ID } }),
       this.prisma.client.application.count({
         where: { status: 'submitted', result: 'pending' },
       }),
     ]);
-    return { ...settings, withoutResult };
+    return { ...settings, fixDays: row?.fixDays ?? 3, withoutResult };
   }
 
   async update(staffId: string, dto: UpdateSettingsDto) {
@@ -56,7 +57,14 @@ export class SettingsService {
     if (announceAt && (!closeAt || announceAt < closeAt)) {
       throw new BadRequestException('ต้องปิดรับสมัครก่อนประกาศผล');
     }
-    const data = { openAt, closeAt, announceAt, updatedById: staffId };
+    const data = {
+      openAt,
+      closeAt,
+      announceAt,
+      // ไม่ส่ง = ใช้ค่าเดิม
+      ...(dto.fixDays !== undefined && { fixDays: dto.fixDays }),
+      updatedById: staffId,
+    };
     await this.prisma.client.campSettings.upsert({
       where: { id: ID },
       create: { id: ID, ...data },

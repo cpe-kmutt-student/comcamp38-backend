@@ -1,9 +1,12 @@
 import { applyDecorators } from '@nestjs/common';
+import { FixRequestType } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsEnum,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
@@ -131,4 +134,18 @@ export class SaveAnswersDto {
   @ValidateNested({ each: true })
   @Type(() => AnswerDto)
   answers: AnswerDto[];
+}
+
+export class CreateFixRequestDto {
+  // extend = ขอยืดเวลาแก้เอกสาร, fix = ขอเปิดสิทธิ์แก้เอกสาร
+  @IsEnum(FixRequestType)
+  type: FixRequestType;
+
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsNotEmpty({ message: 'ต้องบอกเหตุผลที่ขอยืดเวลา' })
+  @IsString()
+  @MaxLength(1000)
+  reason: string;
 }

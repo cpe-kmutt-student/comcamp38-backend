@@ -19,6 +19,8 @@ erDiagram
     User ||--o{ HelpRequest : userId
     User |o--o{ HelpRequest : repliedById
     User |o--o{ CampSettings : updatedById
+    User |o--o{ FixRequest : decidedById
+    Application ||--o{ FixRequest : applicationId
 
     User {
         String id PK
@@ -77,6 +79,7 @@ erDiagram
         String fixMessage
         DateTime fixRequestedAt
         DateTime fixSentAt
+        DateTime fixDeadlineAt
         DateTime createdAt
         DateTime updatedAt
     }
@@ -172,8 +175,19 @@ erDiagram
         DateTime openAt
         DateTime closeAt
         DateTime announceAt
+        Int fixDays
         String updatedById FK
         DateTime updatedAt
+    }
+    FixRequest {
+        String id PK
+        String applicationId FK
+        FixRequestType type
+        String reason
+        FixRequestStatus status
+        DateTime createdAt
+        DateTime decidedAt
+        String decidedById FK
     }
 ```
 
@@ -193,3 +207,5 @@ erDiagram
 - รายการข้อมูลผู้สมัคร: รอฝ่ายทะเบียน
 - รูปแบบข้อสอบ: รอฝ่ายวิชาการ ตอนนี้รองรับคำตอบแบบข้อความเท่านั้น
 - การจ่ายเงินและตรวจสลิป: ยังไม่มีตาราง
+
+- `FixRequest` คำขอยืดเวลาหรือขอเปิดสิทธิ์แก้เอกสาร `type` มี `extend` กับ `fix` ตัดสินแล้ว `decidedAt` กับ `decidedById` มีค่า

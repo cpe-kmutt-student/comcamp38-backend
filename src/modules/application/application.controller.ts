@@ -10,7 +10,11 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '../../auth/auth.guard';
 import { CurrentUser } from '../../auth/current-user.decorator';
-import { SaveAnswersDto, UpdateInfoDto } from './application.dto';
+import {
+  CreateFixRequestDto,
+  SaveAnswersDto,
+  UpdateInfoDto,
+} from './application.dto';
 import { ApplicationService } from './application.service';
 
 // ทุก endpoint ใช้ใบสมัครของคนที่ login อยู่ ไม่รับ id จากภายนอก
@@ -46,6 +50,15 @@ export class ApplicationController {
   @HttpCode(200)
   submitFix(@CurrentUser() user: { id: string }) {
     return this.applications.submitFix(user.id);
+  }
+
+  @Post('fix/request')
+  @HttpCode(200)
+  requestFix(
+    @CurrentUser() user: { id: string },
+    @Body() dto: CreateFixRequestDto,
+  ) {
+    return this.applications.requestFix(user.id, dto);
   }
 
   @Post('submit')

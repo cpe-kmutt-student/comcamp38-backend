@@ -26,13 +26,17 @@ export class FilesService {
     // เช็กก่อนเพื่อไม่ต้องแปลงรูปเปล่าๆ ตัวที่กันจริงคือ withEditableFile
     const current = await this.prisma.client.application.findUnique({
       where: { userId },
-      select: { status: true },
+      select: { status: true, fixDeadlineAt: true },
     });
-    if (
-      current?.status === 'submitted' &&
-      !(await this.applications.canFix(userId, type))
-    ) {
-      throw new ConflictException('ส่งใบสมัครแล้ว แก้ไขไม่ได้');
+    if (current?.status === 'submitted') {
+      if (current.fixDeadlineAt && current.fixDeadlineAt <= new Date()) {
+        throw new ConflictException(
+          'เกินกำหนดเวลาแก้เอกสารแล้ว ยื่นคำขอขอยืดเวลาได้ที่หน้าใบสมัคร',
+        );
+      }
+      if (!(await this.applications.canFix(userId, type))) {
+        throw new ConflictException('ส่งใบสมัครแล้ว แก้ไขไม่ได้');
+      }
     }
 
     const { bytes, mimeType, extension } = await prepareFile(type, file.buffer);
