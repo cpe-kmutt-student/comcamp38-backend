@@ -241,7 +241,7 @@ describe('Fix request (e2e)', () => {
 
     await apply('extend').expect(409); // ประเภทเดียวกันอนุมัติแล้วรอบนี้ ขออีกไม่ได้
     const { body: second } = await apply('fix').expect(200); // ขอเปิดสิทธิ์แก้ได้
-    await user.decide(second.fixRequests.at(-1).id, false).expect(200);
+    await user.decide(second.fixRequests[0].id, false).expect(200);
     await apply('fix').expect(200); // ปฏิเสธแล้วยื่นใหม่ได้
   });
 

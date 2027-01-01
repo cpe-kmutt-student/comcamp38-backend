@@ -20,6 +20,7 @@ import type {
   ReviewDto,
 } from './staff.dto';
 
+// TODO(Naphat): FIX_MAX_TOTAL_DAYS = 7 ยังเป็นค่าชั่วคราว และคำถาม "รวม 3 วันแรกไหม" ยังรอคำตอบจากฝ่ายวิชาการ
 // รวมแล้วไม่เกิน 7 วันนับจากวันแจ้ง ค่าชั่วคราว รอคำตอบจากฝ่ายวิชาการ
 const FIX_MAX_TOTAL_DAYS = 7;
 const DAY_MS = 86_400_000;
@@ -175,7 +176,7 @@ export class StaffApplicationsService {
             decidedAt: true,
             decidedBy: staffName,
           },
-          orderBy: { createdAt: 'asc' },
+          orderBy: { createdAt: 'desc' },
         },
       },
     });
@@ -239,7 +240,10 @@ export class StaffApplicationsService {
           ...noFix,
           fixMessage: message,
           fixRequestedAt: now,
-          fixDeadlineAt: new Date(now.getTime() + fixDays * DAY_MS),
+          // รวมแล้วไม่เกิน FIX_MAX_TOTAL_DAYS วันนับจากวันแจ้ง ค่า fixDays เกินกว่านั้นให้ครอบลง
+          fixDeadlineAt: new Date(
+            now.getTime() + Math.min(fixDays, FIX_MAX_TOTAL_DAYS) * DAY_MS,
+          ),
           reviewStatus: 'needs_fix',
           reviewedAt: now,
           reviewedById: staffId,
@@ -298,10 +302,14 @@ export class StaffApplicationsService {
         application.fixDeadlineAt && application.fixDeadlineAt > now
           ? application.fixDeadlineAt
           : now;
+      // อนุมัติต้องให้เวลาล่วงหน้าเสมอ ไม่สั้นกว่า base (ซึ่งไม่ต่ำกว่า now และกำหนดเดิม)
       const deadline = new Date(
-        Math.min(
-          base.getTime() + fixDays * DAY_MS,
-          application.fixRequestedAt.getTime() + FIX_MAX_TOTAL_DAYS * DAY_MS,
+        Math.max(
+          base.getTime(),
+          Math.min(
+            base.getTime() + fixDays * DAY_MS,
+            application.fixRequestedAt.getTime() + FIX_MAX_TOTAL_DAYS * DAY_MS,
+          ),
         ),
       );
       await tx.application.update({

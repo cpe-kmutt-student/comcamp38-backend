@@ -88,7 +88,7 @@ export class ApplicationService {
               createdAt: true,
               decidedAt: true,
             },
-            orderBy: { createdAt: 'asc' },
+            orderBy: { createdAt: 'desc' },
           })
         : [];
 
@@ -244,6 +244,7 @@ export class ApplicationService {
   }
 
   // เลยกำหนดเวลาแล้ว น้องยื่นคำขอขอยืดเวลา หรือขอเปิดสิทธิ์แก้เอกสาร
+  // TODO(Naphat): เงื่อนไข "เลยกำหนดเวลาแล้ว" ยังไม่ได้บังคับใช้ (ตอนนี้ยื่นได้แม้ยังไม่เลยกำหนด) รอคำตอบจากฝ่ายวิชาการ
   async requestFix(userId: string, dto: CreateFixRequestDto) {
     await this.prisma.client.$transaction(async (tx) => {
       const application = await this.lock(tx, userId);
