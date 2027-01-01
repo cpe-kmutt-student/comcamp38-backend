@@ -16,6 +16,7 @@ import type { EmailJob, Prisma } from '@prisma/client';
 import { isMailEnabled, mailDailyLimit } from '../../mail.config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ApplicationReceivedMail } from './application-received.mail';
+import { FixRequestedMail } from './fix-requested.mail';
 import { HelpRepliedMail } from './help-replied.mail';
 
 const MINUTE = 60_000;
@@ -174,6 +175,9 @@ export class EmailQueueService {
         break;
       case 'help_replied':
         await this.mailer.send(HelpRepliedMail, delivery);
+        break;
+      case 'fix_requested':
+        await this.mailer.send(FixRequestedMail, delivery);
     }
   }
 

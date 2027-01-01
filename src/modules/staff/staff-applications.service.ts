@@ -13,7 +13,21 @@ import {
   toInfoData,
   toInfoResponse,
 } from '../application/application.service';
-import type { ListApplicationsDto, ReviewDto } from './staff.dto';
+import type {
+  FixRequestDto,
+  ListApplicationsDto,
+  ReviewDto,
+} from './staff.dto';
+
+// ปิดเรื่องที่แจ้งให้แก้ ไฟล์กลับไปล็อกเหมือนเดิม
+const noFix = {
+  fixMessage: null,
+  fixRequestedAt: null,
+  fixSentAt: null,
+  files: {
+    updateMany: { where: {}, data: { needsFix: false, fixedAt: null } },
+  },
+} satisfies Prisma.ApplicationUncheckedUpdateInput;
 
 const staffName = { select: { id: true, name: true } } as const;
 
@@ -48,6 +62,7 @@ export class StaffApplicationsService {
         pending: review.get('pending') ?? 0,
         approved: review.get('approved') ?? 0,
         needs_fix: review.get('needs_fix') ?? 0,
+        fixed: review.get('fixed') ?? 0,
       },
       submittedByGrade: grades.map((g) => ({
         grade: g.grade,
@@ -137,7 +152,12 @@ export class StaffApplicationsService {
         updatedAt: true,
         user: { select: { email: true, name: true } },
         info: true,
-        files: fileFields,
+        fixMessage: true,
+        fixRequestedAt: true,
+        fixSentAt: true,
+        files: {
+          select: { ...fileFields.select, needsFix: true, fixedAt: true },
+        },
       },
     });
     if (!application) throw new NotFoundException('ไม่พบใบสมัคร');
@@ -152,40 +172,100 @@ export class StaffApplicationsService {
     if (cleared.length) {
       throw new BadRequestException(`ล้างช่องบังคับไม่ได้: ${cleared.join(', ')}`);
     }
-    return this.updateSubmitted(id, {
-      updatedById: staffId,
-      info: { update: toInfoData(dto) as Prisma.ApplicantInfoUpdateInput },
+    return this.updateSubmitted(id, async (tx) => {
+      await tx.application.update({
+        where: { id },
+        data: {
+          updatedById: staffId,
+          info: { update: toInfoData(dto) as Prisma.ApplicantInfoUpdateInput },
+        },
+      });
     });
   }
 
   review(staffId: string, id: string, { status, note }: ReviewDto) {
-    return this.updateSubmitted(id, {
-      reviewStatus: status,
-      reviewNote: note || null,
-      reviewedAt: new Date(),
-      reviewedById: staffId,
+    return this.updateSubmitted(id, async (tx) => {
+      if (status === 'fixed') {
+        const current = await tx.application.findUniqueOrThrow({
+          where: { id },
+          select: { reviewStatus: true },
+        });
+        // แก้โน้ตระหว่างรอตรวจใหม่ได้ แต่ตั้งแทนน้องไม่ได้
+        if (current.reviewStatus !== 'fixed') {
+          throw new BadRequestException('สถานะนี้ตั้งเองไม่ได้');
+        }
+      }
+      await tx.application.update({
+        where: { id },
+        data: {
+          ...((status === 'approved' || status === 'pending') && noFix),
+          reviewStatus: status,
+          reviewNote: note || null,
+          reviewedAt: new Date(),
+          reviewedById: staffId,
+        },
+      });
+    });
+  }
+
+  // แจ้งซ้ำคือแทนเรื่องเดิม
+  requestFix(staffId: string, id: string, { files, message }: FixRequestDto) {
+    return this.updateSubmitted(id, async (tx) => {
+      const now = new Date();
+      const { userId } = await tx.application.update({
+        where: { id },
+        data: {
+          ...noFix,
+          fixMessage: message,
+          fixRequestedAt: now,
+          reviewStatus: 'needs_fix',
+          reviewedAt: now,
+          reviewedById: staffId,
+        },
+      });
+      const { count } = await tx.applicationFile.updateMany({
+        where: { applicationId: id, type: { in: files } },
+        data: { needsFix: true },
+      });
+      if (count !== files.length) {
+        throw new BadRequestException('มีเอกสารที่น้องไม่ได้แนบไว้');
+      }
+      // เนื้อเมลเหมือนกันทุกฉบับ ถ้ายังมีฉบับที่รอส่งอยู่ไม่ต้องเพิ่ม
+      const job = { userId, type: 'fix_requested' } as const;
+      const waiting = await tx.emailJob.count({
+        where: { ...job, status: 'pending' },
+      });
+      if (!waiting) await tx.emailJob.create({ data: job });
     });
   }
 
   setResult(staffId: string, id: string, result: ApplicationResult) {
-    return this.updateSubmitted(id, { result, updatedById: staffId });
+    return this.updateSubmitted(id, async (tx) => {
+      await tx.application.update({
+        where: { id },
+        data: { result, updatedById: staffId },
+      });
+    });
   }
 
   // ฉบับร่างเป็นของน้อง staff แก้ได้หลังน้องกดส่งแล้วเท่านั้น
-  // ส่งแล้วไม่มีทางกลับเป็นร่าง จึงเช็กก่อนแก้ได้โดยไม่ต้องล็อก
+  // ล็อกใบสมัครไว้ กันชนกับน้องที่กำลังอัปไฟล์แก้
   private async updateSubmitted(
     id: string,
-    data: Prisma.ApplicationUncheckedUpdateInput,
+    run: (tx: Prisma.TransactionClient) => Promise<void>,
   ) {
-    const current = await this.prisma.client.application.findUnique({
-      where: { id },
-      select: { status: true },
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM application WHERE id = ${id} FOR UPDATE`;
+      const current = await tx.application.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (!current) throw new NotFoundException('ไม่พบใบสมัคร');
+      if (current.status !== 'submitted') {
+        throw new ConflictException('น้องยังไม่ได้ส่งใบสมัคร');
+      }
+      await run(tx);
     });
-    if (!current) throw new NotFoundException('ไม่พบใบสมัคร');
-    if (current.status !== 'submitted') {
-      throw new ConflictException('น้องยังไม่ได้ส่งใบสมัคร');
-    }
-    await this.prisma.client.application.update({ where: { id }, data });
     return this.get(id);
   }
 }

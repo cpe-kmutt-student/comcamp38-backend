@@ -1,14 +1,19 @@
 import {
   ApplicationResult,
   ApplicationStatus,
+  FileType,
   ReviewStatus,
   UserRole,
 } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsEmail,
   IsEnum,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -68,6 +73,21 @@ export class ReviewDto {
   @IsString()
   @MaxLength(2000)
   note?: string | null;
+}
+
+export class FixRequestDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsEnum(FileType, { each: true })
+  files: FileType[];
+
+  // น้องเห็นข้อความนี้
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  message: string;
 }
 
 export class ResultDto {

@@ -158,6 +158,7 @@ describe('Application (e2e)', () => {
     expect(empty.body).toEqual({
       status: 'draft',
       submittedAt: null,
+      fix: null,
       info: null,
       answers: [],
       files: [],

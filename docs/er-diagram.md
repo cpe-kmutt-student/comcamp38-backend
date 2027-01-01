@@ -74,6 +74,9 @@ erDiagram
         String reviewNote
         DateTime reviewedAt
         String reviewedById FK
+        String fixMessage
+        DateTime fixRequestedAt
+        DateTime fixSentAt
         DateTime createdAt
         DateTime updatedAt
     }
@@ -110,6 +113,8 @@ erDiagram
         String originalName
         String mimeType
         Int sizeBytes
+        Boolean needsFix
+        DateTime fixedAt
         DateTime createdAt
         DateTime updatedAt
     }
@@ -179,7 +184,7 @@ erDiagram
 - `reviewStatus` คือผลตรวจข้อมูลของฝ่ายทะเบียน แยกจาก `result` ซึ่งเป็นผลคัดเลือก
 - `ApplicantInfo` มีชื่ออังกฤษและเลขบัตรประชาชน ใช้ขอ WiFi ของ KMUTT
 - ช่องใน `ApplicantInfo` เว้นว่างได้ เพราะน้องบันทึกร่างได้ Backend ต้องเช็กว่าครบตอนกดส่ง
-- `EmailJob` หนึ่งคนมีได้หลายฉบับในชนิดเดียวกัน เพราะ `help_replied` ส่งทุกครั้งที่พี่ค่ายตอบ ตารางนี้ไม่เก็บเนื้อเมล
+- `EmailJob` หนึ่งคนมีได้หลายฉบับในชนิดเดียวกัน เพราะ `help_replied` และ `fix_requested` ส่งได้หลายครั้ง ตารางนี้ไม่เก็บเนื้อเมล
 - `HelpRequest` ถามหนึ่งครั้งตอบหนึ่งครั้ง ถามต่อคือแถวใหม่
 - `CampSettings` มีแถวเดียว `id` เป็น 1 ถ้ายังไม่มีแถว ระบบเปิดรับตลอดและไม่ประกาศผล
 

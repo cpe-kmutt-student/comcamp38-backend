@@ -36,6 +36,7 @@ const reviewLabels = {
   pending: 'รอตรวจ',
   approved: 'ข้อมูลถูกต้อง',
   needs_fix: 'ต้องแก้',
+  fixed: 'แก้แล้ว รอตรวจใหม่',
 };
 const resultLabels = {
   pending: 'ยังไม่ตัดสิน',

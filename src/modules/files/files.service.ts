@@ -23,12 +23,15 @@ export class FilesService {
   ) {}
 
   async save(userId: string, type: FileType, file: Express.Multer.File) {
-    // เช็กก่อนเพื่อไม่ต้องแปลงรูปเปล่าๆ ตัวที่กันจริงคือ withDraft
+    // เช็กก่อนเพื่อไม่ต้องแปลงรูปเปล่าๆ ตัวที่กันจริงคือ withEditableFile
     const current = await this.prisma.client.application.findUnique({
       where: { userId },
       select: { status: true },
     });
-    if (current?.status === 'submitted') {
+    if (
+      current?.status === 'submitted' &&
+      !(await this.applications.canFix(userId, type))
+    ) {
       throw new ConflictException('ส่งใบสมัครแล้ว แก้ไขไม่ได้');
     }
 
@@ -44,16 +47,20 @@ export class FilesService {
     };
     let previous: string | undefined;
     try {
-      await this.applications.withDraft(userId, async (tx, applicationId) => {
-        const where = { applicationId_type: { applicationId, type } };
-        const old = await tx.applicationFile.findUnique({ where });
-        previous = old?.storageKey;
-        await tx.applicationFile.upsert({
-          where,
-          create: { ...data, applicationId, type },
-          update: data,
-        });
-      });
+      await this.applications.withEditableFile(
+        userId,
+        type,
+        async (tx, applicationId, isFix) => {
+          const where = { applicationId_type: { applicationId, type } };
+          const old = await tx.applicationFile.findUnique({ where });
+          previous = old?.storageKey;
+          await tx.applicationFile.upsert({
+            where,
+            create: { ...data, applicationId, type },
+            update: { ...data, ...(isFix && { fixedAt: new Date() }) },
+          });
+        },
+      );
     } catch (error) {
       await this.discard(storageKey);
       throw error;

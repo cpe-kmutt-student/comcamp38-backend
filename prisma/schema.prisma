@@ -111,6 +111,7 @@ enum ReviewStatus {
   pending // ยังไม่ตรวจ
   approved // ข้อมูลถูกต้อง
   needs_fix // มีจุดต้องแก้ ดู reviewNote
+  fixed // น้องแก้เอกสารแล้ว รอตรวจใหม่
 }
 
 model Application {
@@ -131,6 +132,11 @@ model Application {
   reviewedAt   DateTime?
   reviewedById String?
   reviewedBy   User?        @relation("ApplicationReviewedBy", fields: [reviewedById], references: [id])
+
+  // แจ้งน้องแก้เอกสาร เป็น null ทั้งหมดถ้าไม่มีเรื่องค้าง
+  fixMessage     String? // น้องเห็นข้อความนี้
+  fixRequestedAt DateTime?
+  fixSentAt      DateTime? // น้องกดส่งให้ตรวจใหม่
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -195,6 +201,8 @@ model ApplicationFile {
   originalName  String
   mimeType      String
   sizeBytes     Int
+  needsFix      Boolean     @default(false) // อยู่ในรายการที่แจ้งให้แก้
+  fixedAt       DateTime? // อัปใหม่หลังถูกแจ้ง
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
@@ -265,6 +273,7 @@ model AnswerScore {
 enum EmailType {
   application_received
   help_replied
+  fix_requested
 }
 
 enum EmailStatus {

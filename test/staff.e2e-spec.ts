@@ -108,6 +108,7 @@ describe('Staff (e2e)', () => {
       ['get', `/applications/${id}/files/photo`, ['admin', 'regis']],
       ['patch', `/applications/${id}/info`, ['admin', 'regis']],
       ['put', `/applications/${id}/review`, ['admin', 'regis']],
+      ['post', `/applications/${id}/fix-request`, ['admin', 'regis']],
       ['put', `/applications/${id}/result`, ['admin', 'regis']],
       ['get', '/grading/regis', ['admin', 'regis']],
       ['get', `/grading/regis/${id}`, ['admin', 'regis']],
@@ -124,7 +125,9 @@ describe('Staff (e2e)', () => {
           ? agent.get(url)
           : method === 'put'
             ? agent.put(url).send({})
-            : agent.patch(url).send({});
+            : method === 'post'
+              ? agent.post(url).send({})
+              : agent.patch(url).send({});
       const anonymous = await send(request.agent(app.getHttpServer()));
       expect([url, 'anonymous', anonymous.status]).toEqual([
         url,

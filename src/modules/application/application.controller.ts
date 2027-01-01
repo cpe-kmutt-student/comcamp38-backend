@@ -42,6 +42,12 @@ export class ApplicationController {
     return this.applications.saveAnswers(user.id, dto);
   }
 
+  @Post('fix/submit')
+  @HttpCode(200)
+  submitFix(@CurrentUser() user: { id: string }) {
+    return this.applications.submitFix(user.id);
+  }
+
   @Post('submit')
   @HttpCode(200)
   submit(@CurrentUser() user: { id: string }) {

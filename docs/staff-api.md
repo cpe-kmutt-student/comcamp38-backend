@@ -17,6 +17,7 @@
 | GET | `/applications/:id/files/:type` | regis | เปิดเอกสารแนบ |
 | PATCH | `/applications/:id/info` | regis | แก้ข้อมูลให้น้อง |
 | PUT | `/applications/:id/review` | regis | บันทึกผลตรวจข้อมูล |
+| POST | `/applications/:id/fix-request` | regis | แจ้งน้องแก้เอกสาร |
 | PUT | `/applications/:id/result` | regis | ตั้งผลคัดเลือก |
 | GET | `/grading/:section` | ฝ่ายของ section นั้น | รายการใบสมัครที่ต้องตรวจ |
 | GET | `/grading/:section/:applicationId` | ฝ่ายของ section นั้น | คำตอบและคะแนน |
@@ -63,9 +64,22 @@
 - ทำได้เฉพาะใบสมัครที่ส่งแล้ว ถ้ายังเป็นร่างได้ 409
 - `info` ใช้ช่องและกติกาเดียวกับ [API ใบสมัคร](application-api.md) แต่ล้างช่องบังคับไม่ได้
 - `review` ส่ง `{ "status": "needs_fix", "note": "รูปไม่ชัด" }` สถานะมี `pending`, `approved`, `needs_fix` ถ้าไม่ส่ง `note` โน้ตเดิมจะถูกล้าง
+- `fixed` แปลว่าน้องแก้เอกสารแล้วรอตรวจใหม่ ระบบตั้งให้เอง ส่งมาได้เฉพาะตอนที่เป็น `fixed` อยู่แล้ว ใช้ตอนแก้โน้ต
 - `result` ส่ง `{ "result": "passed" }` มี `pending`, `passed`, `reserved`, `failed`
+- `review` อย่างเดียวไม่แจ้งน้อง ถ้าจะแจ้งใช้ `fix-request`
 - น้องไม่เห็นผลตรวจและโน้ต ส่วนผลคัดเลือกเห็นเมื่อถึง `announceAt` ถ้าแก้ผลหลังจากนั้น น้องเห็นทันที
 - เลขบัตรประชาชนเห็นแค่ 4 ตัวท้าย
+
+## แจ้งน้องแก้เอกสาร
+
+`POST /applications/:id/fix-request` ส่ง `{ "files": ["transcript"], "message": "ผลการเรียนไม่ชัด" }`
+
+- น้องเห็น `message` ไม่เกิน 1000 ตัวอักษร
+- สถานะตรวจเป็น `needs_fix` น้องอัปแทนได้เฉพาะไฟล์ใน `files` และระบบเข้าคิวอีเมล ในเมลไม่บอกว่าไฟล์ไหนมีปัญหา
+- แจ้งซ้ำคือแทนเรื่องเดิม ถ้าอีเมลฉบับก่อนยังไม่ถูกส่งจะไม่เพิ่มอีกฉบับ
+- น้องแก้ครบแล้วกดส่ง สถานะเป็น `fixed`
+- ตั้ง `review` เป็น `approved` หรือ `pending` คือปิดเรื่อง ไฟล์กลับไปล็อก
+- `GET /applications/:id` มี `fixMessage`, `fixRequestedAt`, `fixSentAt` และแต่ละไฟล์มี `needsFix` กับ `fixedAt` เป็นเวลาที่น้องอัปใหม่
 
 ## ให้คะแนน
 
@@ -169,7 +183,7 @@
 
 ## คิวอีเมล
 
-`type` มี `application_received` ยืนยันรับใบสมัคร กับ `help_replied` แจ้งว่าพี่ค่ายตอบแล้ว
+`type` มี `application_received` ยืนยันรับใบสมัคร , `help_replied` แจ้งว่าพี่ค่ายตอบแล้ว และ `fix_requested` แจ้งให้แก้เอกสาร
 
 ทั้งสอง endpoint ตอบกลับแบบเดียวกัน
 

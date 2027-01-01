@@ -3,10 +3,12 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   Param,
   ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
+  Post,
   Put,
   Query,
 } from '@nestjs/common';
@@ -19,6 +21,7 @@ import { ExportService } from './export.service';
 import { GradingService, type StaffUser } from './grading.service';
 import { StaffApplicationsService } from './staff-applications.service';
 import {
+  FixRequestDto,
   ListApplicationsDto,
   PageDto,
   ResultDto,
@@ -82,6 +85,17 @@ export class StaffController {
     @Body() dto: ReviewDto,
   ) {
     return this.applications.review(user.id, id, dto);
+  }
+
+  @Post('applications/:id/fix-request')
+  @HttpCode(200)
+  @AllowRoles('regis')
+  requestFix(
+    @CurrentUser() user: StaffUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FixRequestDto,
+  ) {
+    return this.applications.requestFix(user.id, id, dto);
   }
 
   @Put('applications/:id/result')

@@ -58,7 +58,12 @@ export class ApplicationService {
         result: true,
         info: true,
         answers: { select: { questionId: true, content: true } },
-        files: fileFields,
+        fixMessage: true,
+        fixRequestedAt: true,
+        fixSentAt: true,
+        files: {
+          select: { ...fileFields.select, needsFix: true, fixedAt: true },
+        },
       },
     });
 
@@ -68,7 +73,22 @@ export class ApplicationService {
       submittedAt: application?.submittedAt ?? null,
       info: application?.info ? toInfoResponse(application.info) : null,
       answers: application?.answers ?? [],
-      files: application?.files ?? [],
+      files: (application?.files ?? []).map(
+        ({ needsFix: _needsFix, fixedAt: _fixedAt, ...file }) => file,
+      ),
+      fix: application?.fixRequestedAt
+        ? {
+            message: application.fixMessage ?? '',
+            requestedAt: application.fixRequestedAt,
+            sentAt: application.fixSentAt,
+            files: application.files
+              .filter((file) => file.needsFix)
+              .map((file) => ({
+                type: file.type,
+                isFixed: file.fixedAt !== null,
+              })),
+          }
+        : null,
       period,
       // ก่อนวันประกาศเป็น null เสมอ ห้ามส่งผลจริงออกไปก่อน
       result:
@@ -175,6 +195,74 @@ export class ApplicationService {
       });
     });
     return this.get(userId);
+  }
+
+  // น้องแก้เอกสารครบแล้ว ส่งกลับให้ทะเบียนตรวจใหม่ ทำได้แม้ปิดรับสมัครแล้ว
+  async submitFix(userId: string) {
+    await this.prisma.client.$transaction(async (tx) => {
+      const application = await this.lock(tx, userId);
+      if (!application?.fixRequestedAt || application.fixSentAt) {
+        throw new ConflictException('ไม่มีเอกสารที่ต้องแก้');
+      }
+      const left = await tx.applicationFile.count({
+        where: { applicationId: application.id, needsFix: true, fixedAt: null },
+      });
+      if (left) throw new BadRequestException('ยังแก้เอกสารไม่ครบ');
+      await tx.application.update({
+        where: { id: application.id },
+        data: { fixSentAt: new Date(), reviewStatus: 'fixed' },
+      });
+    });
+    return this.get(userId);
+  }
+
+  // อัปไฟล์ได้ตอนเป็นฉบับร่าง หรือเฉพาะไฟล์ที่ทะเบียนแจ้งให้แก้
+  async withEditableFile(
+    userId: string,
+    type: FileType,
+    run: (
+      tx: Prisma.TransactionClient,
+      applicationId: string,
+      isFix: boolean,
+    ) => Promise<void>,
+  ) {
+    const isFix = await this.prisma.client.$transaction(async (tx) => {
+      const application = await this.lock(tx, userId);
+      if (application?.status !== 'submitted') return false;
+      if (!(await this.canFix(userId, type, tx))) {
+        throw new ConflictException('ส่งใบสมัครแล้ว แก้ไขไม่ได้');
+      }
+      await run(tx, application.id, true);
+      return true;
+    });
+    if (!isFix) {
+      await this.withDraft(userId, (tx, id) => run(tx, id, false));
+    }
+  }
+
+  async canFix(
+    userId: string,
+    type: FileType,
+    db: Prisma.TransactionClient = this.prisma.client,
+  ) {
+    const count = await db.applicationFile.count({
+      where: {
+        type,
+        needsFix: true,
+        application: {
+          userId,
+          status: 'submitted',
+          fixRequestedAt: { not: null },
+          fixSentAt: null,
+        },
+      },
+    });
+    return count > 0;
+  }
+
+  private async lock(tx: Prisma.TransactionClient, userId: string) {
+    await tx.$queryRaw`SELECT id FROM application WHERE "userId" = ${userId} FOR UPDATE`;
+    return tx.application.findUnique({ where: { userId } });
   }
 
   // ล็อกใบสมัครไว้ทั้ง transaction กันการแก้ข้อมูลชนกับการกดส่ง
