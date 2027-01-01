@@ -137,14 +137,14 @@ export class SaveAnswersDto {
 }
 
 export class CreateFixRequestDto {
-  // extend = ขอยืดเวลาแก้เอกสาร, fix = ขอเปิดสิทธิ์แก้เอกสาร
+  // extend = ขอยืดเวลาแก้เอกสาร, fix = ขอเปิดสิทธิ์แก้เอกสาร, data = ขอแก้ไขข้อมูลผู้สมัคร
   @IsEnum(FixRequestType)
   type: FixRequestType;
 
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
-  @IsNotEmpty({ message: 'ต้องบอกเหตุผลที่ขอยืดเวลา' })
+  @IsNotEmpty({ message: 'ต้องบอกเหตุผล' })
   @IsString()
   @MaxLength(1000)
   reason: string;

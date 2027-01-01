@@ -80,6 +80,8 @@ erDiagram
         DateTime fixRequestedAt
         DateTime fixSentAt
         DateTime fixDeadlineAt
+        Boolean fixEditAllowed
+        Boolean infoEditAllowed
         DateTime createdAt
         DateTime updatedAt
     }
@@ -201,11 +203,11 @@ erDiagram
 - `EmailJob` หนึ่งคนมีได้หลายฉบับในชนิดเดียวกัน เพราะ `help_replied` และ `fix_requested` ส่งได้หลายครั้ง ตารางนี้ไม่เก็บเนื้อเมล
 - `HelpRequest` ถามหนึ่งครั้งตอบหนึ่งครั้ง ถามต่อคือแถวใหม่
 - `CampSettings` มีแถวเดียว `id` เป็น 1 ถ้ายังไม่มีแถว ระบบเปิดรับตลอดและไม่ประกาศผล
+- `FixRequest` คำขอยืดเวลาหรือขอเปิดสิทธิ์แก้เอกสาร/ขอแก้ไขข้อมูล `type` มี `extend` `fix` `data` ตัดสินแล้ว `decidedAt` กับ `decidedById` มีค่า
+- อนุมัติคำขอ `fix` แล้วตั้ง `Application.fixEditAllowed` ให้น้องแก้ไฟล์ได้ทุกชนิดในรอบนั้น อนุมัติ `data` แล้วตั้ง `infoEditAllowed` ให้แก้ข้อมูลได้ ทั้งสองค่าถูกล้างเมื่อปิดเรื่องหรือแจ้งแก้รอบใหม่
 
 ## ยังไม่สรุป
 
 - รายการข้อมูลผู้สมัคร: รอฝ่ายทะเบียน
 - รูปแบบข้อสอบ: รอฝ่ายวิชาการ ตอนนี้รองรับคำตอบแบบข้อความเท่านั้น
 - การจ่ายเงินและตรวจสลิป: ยังไม่มีตาราง
-
-- `FixRequest` คำขอยืดเวลาหรือขอเปิดสิทธิ์แก้เอกสาร `type` มี `extend` กับ `fix` ตัดสินแล้ว `decidedAt` กับ `decidedById` มีค่า

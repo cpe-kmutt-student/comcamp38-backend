@@ -3,7 +3,12 @@ import {
   ConflictException,
   Injectable,
 } from '@nestjs/common';
-import { FileType, type ApplicantInfo, type Prisma } from '@prisma/client';
+import {
+  FileType,
+  type ApplicantInfo,
+  type ApplicationStatus,
+  type Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import type {
@@ -67,6 +72,8 @@ export class ApplicationService {
         fixRequestedAt: true,
         fixSentAt: true,
         fixDeadlineAt: true,
+        fixEditAllowed: true,
+        infoEditAllowed: true,
         files: {
           select: { ...fileFields.select, needsFix: true, fixedAt: true },
         },
@@ -76,21 +83,21 @@ export class ApplicationService {
     // รอบ = ตั้งแต่ทะเบียนแจ้งให้แก้ล่าสุด คำขอของรอบก่อนไม่โผล่มาบังรอบใหม่
     const fixRequests = application?.fixRequestedAt
       ? await this.prisma.client.fixRequest.findMany({
-            where: {
-              applicationId: application.id,
-              createdAt: { gte: application.fixRequestedAt },
-            },
-            select: {
-              id: true,
-              type: true,
-              reason: true,
-              status: true,
-              createdAt: true,
-              decidedAt: true,
-            },
-            orderBy: { createdAt: 'desc' },
-          })
-        : [];
+          where: {
+            applicationId: application.id,
+            createdAt: { gte: application.fixRequestedAt },
+          },
+          select: {
+            id: true,
+            type: true,
+            reason: true,
+            status: true,
+            createdAt: true,
+            decidedAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
 
     const { isAnnounced, ...period } = await this.settings.get();
     return {
@@ -107,6 +114,8 @@ export class ApplicationService {
             requestedAt: application.fixRequestedAt,
             deadline: application.fixDeadlineAt ?? null,
             sentAt: application.fixSentAt,
+            fixEditAllowed: application.fixEditAllowed,
+            infoEditAllowed: application.infoEditAllowed,
             files: application.files
               .filter((file) => file.needsFix)
               .map((file) => ({
@@ -144,12 +153,31 @@ export class ApplicationService {
   async updateInfo(userId: string, dto: UpdateInfoDto) {
     const data = toInfoData(dto);
 
-    await this.withDraft(userId, async (tx, applicationId) => {
+    // ล็อกใบสมัครก่อนตัดสินว่ายังแก้ได้ไหม กันชนกับ staff ที่กำลังแจ้งแก้/อนุมัติ
+    await this.prisma.client.$transaction(async (tx) => {
+      await tx.application.createMany({
+        data: { userId },
+        skipDuplicates: true,
+      });
+      await tx.$queryRaw`SELECT id FROM application WHERE "userId" = ${userId} FOR UPDATE`;
+      const application = await tx.application.findUniqueOrThrow({
+        where: { userId },
+      });
+      // ร่างแก้ได้เฉพาะช่วงรับสมัครเหมือนเดิม
+      if (application.status === 'draft') {
+        await this.settings.assertOpen(tx);
+      } else if (
+        application.status !== 'submitted' ||
+        !application.infoEditAllowed ||
+        !this.isFixRoundOpen(application)
+      ) {
+        throw new ConflictException('ส่งใบสมัครแล้ว แก้ไขไม่ได้');
+      }
       await tx.applicantInfo.upsert({
-        where: { applicationId },
+        where: { applicationId: application.id },
         create: {
           ...(data as Prisma.ApplicantInfoUncheckedCreateInput),
-          applicationId,
+          applicationId: application.id,
         },
         update: data,
       });
@@ -243,7 +271,7 @@ export class ApplicationService {
     return this.get(userId);
   }
 
-  // เลยกำหนดเวลาแล้ว น้องยื่นคำขอขอยืดเวลา หรือขอเปิดสิทธิ์แก้เอกสาร
+  // น้องยื่นคำขอขอยืดเวลา / ขอเปิดสิทธิ์แก้เอกสาร / ขอแก้ไขข้อมูล
   // TODO(Naphat): เงื่อนไข "เลยกำหนดเวลาแล้ว" ยังไม่ได้บังคับใช้ (ตอนนี้ยื่นได้แม้ยังไม่เลยกำหนด) รอคำตอบจากฝ่ายวิชาการ
   async requestFix(userId: string, dto: CreateFixRequestDto) {
     await this.prisma.client.$transaction(async (tx) => {
@@ -266,14 +294,19 @@ export class ApplicationService {
         where: { ...round, type: dto.type, status: 'approved' },
       });
       if (approved) {
-        throw new ConflictException(
-          dto.type === 'extend'
-            ? 'รอบนี้ขอยืดเวลาไปแล้ว ยื่นได้รอบละครั้ง'
-            : 'รอบนี้ขอเปิดสิทธิ์แก้ไปแล้ว ยื่นได้รอบละครั้ง',
-        );
+        const already = {
+          extend: 'รอบนี้ขอยืดเวลาไปแล้ว ยื่นได้รอบละครั้ง',
+          fix: 'รอบนี้ขอเปิดสิทธิ์แก้เอกสารไปแล้ว ยื่นได้รอบละครั้ง',
+          data: 'รอบนี้ขอแก้ไขข้อมูลไปแล้ว ยื่นได้รอบละครั้ง',
+        } as const;
+        throw new ConflictException(already[dto.type]);
       }
       await tx.fixRequest.create({
-        data: { applicationId: application.id, type: dto.type, reason: dto.reason },
+        data: {
+          applicationId: application.id,
+          type: dto.type,
+          reason: dto.reason,
+        },
       });
     });
     return this.get(userId);
@@ -305,9 +338,7 @@ export class ApplicationService {
   }
 
   // เลยกำหนดเวลาแล้วปิดสิทธิ์แก้ บอกน้องให้ไปยื่นคำขอ
-  private assertDeadline(application: {
-    fixDeadlineAt: Date | null;
-  }) {
+  private assertDeadline(application: { fixDeadlineAt: Date | null }) {
     if (application.fixDeadlineAt && application.fixDeadlineAt <= new Date()) {
       throw new ConflictException(
         'เกินกำหนดเวลาแก้เอกสารแล้ว ยื่นคำขอขอยืดเวลาได้ที่หน้าใบสมัคร',
@@ -320,20 +351,46 @@ export class ApplicationService {
     type: FileType,
     db: Prisma.TransactionClient = this.prisma.client,
   ) {
+    const application = await db.application.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        status: true,
+        fixRequestedAt: true,
+        fixSentAt: true,
+        fixDeadlineAt: true,
+        fixEditAllowed: true,
+      },
+    });
+    if (!application || !this.isFixRoundOpen(application)) return false;
+    // อนุมัติคำขอ type fix แล้ว แก้ได้ทุกชนิดในรอบนี้ แม้ไฟล์นั้นจะไม่ถูกแจ้งให้แก้
+    if (application.fixEditAllowed) return true;
     const count = await db.applicationFile.count({
       where: {
         type,
         needsFix: true,
-        application: {
-          userId,
-          status: 'submitted',
-          fixRequestedAt: { not: null },
-          fixSentAt: null,
-          fixDeadlineAt: { gt: new Date() },
-        },
+        applicationId: application.id,
       },
     });
     return count > 0;
+  }
+
+  // รอบแก้ไขเปิดอยู่ = ส่งแล้ว ทะเบียนแจ้งแก้ ยังไม่ส่งตรวจใหม่ และยังไม่เลยกำหนด
+  private isFixRoundOpen(
+    application: {
+      status: ApplicationStatus;
+      fixRequestedAt: Date | null;
+      fixSentAt: Date | null;
+      fixDeadlineAt: Date | null;
+    } | null,
+  ) {
+    return (
+      application?.status === 'submitted' &&
+      application.fixRequestedAt !== null &&
+      application.fixSentAt === null &&
+      application.fixDeadlineAt !== null &&
+      application.fixDeadlineAt > new Date()
+    );
   }
 
   private async lock(tx: Prisma.TransactionClient, userId: string) {

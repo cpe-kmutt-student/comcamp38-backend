@@ -20,8 +20,7 @@ import type {
   ReviewDto,
 } from './staff.dto';
 
-// TODO(Naphat): FIX_MAX_TOTAL_DAYS = 7 ยังเป็นค่าชั่วคราว และคำถาม "รวม 3 วันแรกไหม" ยังรอคำตอบจากฝ่ายวิชาการ
-// รวมแล้วไม่เกิน 7 วันนับจากวันแจ้ง ค่าชั่วคราว รอคำตอบจากฝ่ายวิชาการ
+// ฝ่ายวิชาการยืนยันแล้ว: เวลาแก้ทั้งหมดรวม fixDays วันแรกด้วย ไม่เกิน 7 วันนับจากวันแจ้ง
 const FIX_MAX_TOTAL_DAYS = 7;
 const DAY_MS = 86_400_000;
 
@@ -31,6 +30,8 @@ const noFix = {
   fixRequestedAt: null,
   fixSentAt: null,
   fixDeadlineAt: null,
+  fixEditAllowed: false,
+  infoEditAllowed: false,
   files: {
     updateMany: { where: {}, data: { needsFix: false, fixedAt: null } },
   },
@@ -163,6 +164,8 @@ export class StaffApplicationsService {
         fixRequestedAt: true,
         fixSentAt: true,
         fixDeadlineAt: true,
+        fixEditAllowed: true,
+        infoEditAllowed: true,
         files: {
           select: { ...fileFields.select, needsFix: true, fixedAt: true },
         },
@@ -265,7 +268,7 @@ export class StaffApplicationsService {
     });
   }
 
-  // พิจารณาคำขอยืดเวลา / ขอเปิดสิทธิ์แก้ของน้อง
+  // พิจารณาคำขอยืดเวลา / ขอเปิดสิทธิ์แก้เอกสาร / ขอแก้ไขข้อมูลของน้อง
   decideFixRequest(
     staffId: string,
     id: string,
@@ -314,7 +317,12 @@ export class StaffApplicationsService {
       );
       await tx.application.update({
         where: { id },
-        data: { fixDeadlineAt: deadline },
+        data: {
+          fixDeadlineAt: deadline,
+          // อนุมัติ type fix = แก้ไฟล์ได้ทุกชนิดในรอบนี้, type data = แก้ข้อมูลได้ในรอบนี้
+          ...(request.type === 'fix' && { fixEditAllowed: true }),
+          ...(request.type === 'data' && { infoEditAllowed: true }),
+        },
       });
       await tx.fixRequest.update({
         where: { id: rid },

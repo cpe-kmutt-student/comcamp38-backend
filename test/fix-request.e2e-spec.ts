@@ -82,6 +82,8 @@ describe('Fix request (e2e)', () => {
       requestedAt: expect.any(String),
       deadline: expect.any(String),
       sentAt: null,
+      fixEditAllowed: false,
+      infoEditAllowed: false,
       files: [{ type: 'transcript', isFixed: false }],
     });
 
@@ -243,6 +245,73 @@ describe('Fix request (e2e)', () => {
     const { body: second } = await apply('fix').expect(200); // ขอเปิดสิทธิ์แก้ได้
     await user.decide(second.fixRequests[0].id, false).expect(200);
     await apply('fix').expect(200); // ปฏิเสธแล้วยื่นใหม่ได้
+  });
+
+  it('อนุมัติคำขอ data แล้วแก้ข้อมูลได้หลังส่ง แม้ปิดรับสมัคร แต่ไฟล์ยังล็อก', async () => {
+    const user = await applicant();
+    const info = (body: object) =>
+      user.agent.patch('/api/application/info').send(body);
+
+    await info({ nickname: 'ยังไม่อนุมัติ' }).expect(409);
+    await user.ask(request).expect(200);
+    await user.apply({ type: 'data', reason: 'ขอแก้ชื่อเล่น' }).expect(200);
+    await info({ nickname: 'ยังไม่อนุมัติ' }).expect(409); // รอพิจารณาอยู่
+
+    const rid = (await user.mine()).fixRequests[0].id;
+    const { body: approved } = await user.decide(rid, true).expect(200);
+    expect(approved.fixEditAllowed).toBe(false);
+    expect(approved.infoEditAllowed).toBe(true);
+
+    const closed = jest
+      .spyOn(ctx.app.get(SettingsService), 'assertOpen')
+      .mockRejectedValue(new Error('closed'));
+    const updated = await Promise.resolve(
+      info({ nickname: 'ชื่อใหม่' }).expect(200),
+    ).finally(() => closed.mockRestore());
+    expect(updated.body.fix).toMatchObject({
+      fixEditAllowed: false,
+      infoEditAllowed: true,
+    });
+    expect(updated.body.info.nickname).toBe('ชื่อใหม่');
+
+    // อนุมัติคำขอ data ไม่ได้เปิดสิทธิ์แก้ไฟล์ที่ไม่ได้ถูกแจ้ง
+    await user.upload('national_id').expect(409);
+  });
+
+  it('อนุมัติคำขอ fix แล้วอัปไฟล์ที่ผ่านแล้วได้ แต่ยังแก้ข้อมูลไม่ได้', async () => {
+    const user = await applicant();
+    const passed = () => user.upload('national_id');
+    const file = () =>
+      prisma.applicationFile.findFirstOrThrow({
+        where: { type: 'national_id', application: { userId: user.userId } },
+      });
+
+    await user.ask(request).expect(200);
+    await passed().expect(409); // ยังไม่อนุมัติ ไฟล์ที่ผ่านแล้วล็อกอยู่
+    const before = await file();
+    await user.setDeadline(new Date(Date.now() - 60_000));
+    await user.apply({ type: 'fix', reason: 'ขอแก้ไฟล์ที่ผ่านแล้ว' }).expect(200);
+    await passed().expect(409); // ยื่นคำขอแล้วแต่ยังไม่ตัดสิน
+
+    const rid = (await user.mine()).fixRequests[0].id;
+    const { body: approved } = await user.decide(rid, true).expect(200);
+    expect(approved.fixEditAllowed).toBe(true);
+    expect(approved.infoEditAllowed).toBe(false);
+
+    const { body: mine } = await passed().expect(200);
+    expect(mine.fix).toMatchObject({
+      fixEditAllowed: true,
+      infoEditAllowed: false,
+    });
+    const after = await file();
+    expect(after.needsFix).toBe(false);
+    expect(after.storageKey).not.toBe(before.storageKey);
+
+    // อนุมัติคำขอ fix ไม่ได้เปิดสิทธิ์แก้ข้อมูล
+    await user.agent
+      .patch('/api/application/info')
+      .send({ nickname: 'ยังแก้ไม่ได้' })
+      .expect(409);
   });
 
   it('ขยายเวลาได้ไม่เกิน 7 วันนับจากวันที่ทะเบียนแจ้ง', async () => {

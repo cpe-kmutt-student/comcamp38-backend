@@ -118,6 +118,7 @@ enum ReviewStatus {
 enum FixRequestType {
   extend // ขอยืดเวลาแก้เอกสาร
   fix // ขอเปิดสิทธิ์แก้เอกสาร
+  data // ขอแก้ไขข้อมูลผู้สมัคร
 }
 
 enum FixRequestStatus {
@@ -150,6 +151,8 @@ model Application {
   fixRequestedAt DateTime?
   fixSentAt      DateTime? // น้องกดส่งให้ตรวจใหม่
   fixDeadlineAt  DateTime? // เลยเวลานี้แล้วแก้ไม่ได้ ต้องยื่นคำขอ
+  fixEditAllowed  Boolean @default(false) // อนุมัติคำขอ fix แล้ว แก้ไฟล์ได้ทุกชนิดในรอบนี้
+  infoEditAllowed Boolean @default(false) // อนุมัติคำขอ data แล้ว แก้ข้อมูลผู้สมัครได้ในรอบนี้
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
